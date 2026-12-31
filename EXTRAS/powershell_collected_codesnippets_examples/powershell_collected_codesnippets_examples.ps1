@@ -1,6 +1,5 @@
 function func_d3d11_silk_cube2
 {
-
 #requires -Version 7.0
 
 # ============================================================
@@ -26,6 +25,7 @@ function func_d3d11_silk_cube2
 #
 # ============================================================
 
+
 $ErrorActionPreference = 'Stop'
 
 
@@ -35,6 +35,92 @@ $ErrorActionPreference = 'Stop'
 
 $SilkVersion = '2.22.0'
 $RoslynVersion = '4.8.0'
+
+
+# ============================================================
+# Embedded cube texture (JPG, base64)
+#
+# The image is embedded directly in the script as a base64
+# string so the script has no external file dependency. It is
+# decoded to raw bytes below with [System.Convert], and later
+# decoded from JPG to raw BGRA pixels with System.Drawing
+# (no PowerShell cmdlets are used anywhere in this pipeline).
+# ============================================================
+
+$TextureBase64 =
+@'
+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
+
+
+'@
+
+
+$TextureBytes =
+    [System.Convert]::FromBase64String(
+        $TextureBase64
+    )
 
 $BaseDirectory =
     [System.IO.Path]::Combine(
@@ -84,6 +170,96 @@ function Download-Bytes
 
     return $task.GetAwaiter().GetResult()
 }
+
+
+# ============================================================
+# Texture decode helper
+#
+# Decodes the embedded JPG into raw top-down BGRA32 pixel
+# bytes so the D3D11 bridge can hand them straight to
+# CreateTexture2D without needing any imaging types inside
+# the Roslyn-compiled bridge itself.
+#
+# System.Drawing's Format32bppArgb, when read back via
+# LockBits, stores each pixel in memory as B, G, R, A byte
+# order on Windows - which matches DXGI's
+# Format.FormatB8G8R8A8Unorm exactly, so no channel swizzling
+# is needed.
+# ============================================================
+
+[System.Reflection.Assembly]::Load(
+    'System.Drawing'
+) | Out-Null
+
+
+function Get-TexturePixels
+{
+    param(
+        [byte[]]$JpegBytes
+    )
+
+    $memoryStream =
+        [System.IO.MemoryStream]::new(
+            $JpegBytes
+        )
+
+    $bitmap =
+        [System.Drawing.Bitmap]::new(
+            $memoryStream
+        )
+
+    $rect =
+        [System.Drawing.Rectangle]::new(
+            0,
+            0,
+            $bitmap.Width,
+            $bitmap.Height
+        )
+
+    $bitmapData =
+        $bitmap.LockBits(
+            $rect,
+            [System.Drawing.Imaging.ImageLockMode]::ReadOnly,
+            [System.Drawing.Imaging.PixelFormat]::Format32bppArgb
+        )
+
+    $byteCount =
+        $bitmapData.Stride *
+        $bitmap.Height
+
+    $pixelBytes =
+        [byte[]]::new(
+            $byteCount
+        )
+
+    [System.Runtime.InteropServices.Marshal]::Copy(
+        $bitmapData.Scan0,
+        $pixelBytes,
+        0,
+        $byteCount
+    )
+
+    $bitmap.UnlockBits(
+        $bitmapData
+    )
+
+    $result =
+        @{
+            Pixels = $pixelBytes
+            Width  = $bitmap.Width
+            Height = $bitmap.Height
+            Stride = $bitmapData.Stride
+        }
+
+    $bitmap.Dispose()
+    $memoryStream.Dispose()
+
+    return $result
+}
+
+
+$TextureInfo =
+    Get-TexturePixels -JpegBytes $TextureBytes
 
 
 # ============================================================
@@ -191,12 +367,6 @@ Install-Package `
     'Silk.NET.DXGI' `
     $SilkVersion | Out-Null
 
-Install-Package `
-    'Microsoft.CodeAnalysis.CSharp' `
-    $RoslynVersion | Out-Null
-
-
-
 $http.Dispose()
 
 
@@ -215,9 +385,6 @@ $allDlls =
 $SilkCore = $null
 $SilkD3D11 = $null
 $SilkDXGI = $null
-
-$Roslyn = $null
-$RoslynCSharp = $null
 
 
 foreach (
@@ -256,23 +423,6 @@ foreach (
         $SilkDXGI = $dll
     }
 
-
-    if (
-        $name -eq 'Microsoft.CodeAnalysis.dll' -and
-        $dll -match '\\lib\\'
-    )
-    {
-        $Roslyn = $dll
-    }
-
-
-    if (
-        $name -eq 'Microsoft.CodeAnalysis.CSharp.dll' -and
-        $dll -match '\\lib\\'
-    )
-    {
-        $RoslynCSharp = $dll
-    }
 }
 
 
@@ -291,14 +441,6 @@ if ($null -eq $SilkDXGI)
     throw 'Silk.NET.DXGI.dll was not found.'
 }
 
-
-
-if ($null -eq $RoslynCSharp)
-{
-    throw 'Microsoft.CodeAnalysis.CSharp.dll was not found.'
-}
-
-
 # ============================================================
 # Load assemblies
 # ============================================================
@@ -313,12 +455,6 @@ if ($null -eq $RoslynCSharp)
 
 [System.Reflection.Assembly]::LoadFrom(
     $SilkDXGI
-) | Out-Null
-
-
-
-[System.Reflection.Assembly]::LoadFrom(
-    $RoslynCSharp
 ) | Out-Null
 
 
@@ -606,6 +742,10 @@ public unsafe sealed class CubeRenderer : IDisposable
     private ID3D11PixelShader* pixelShader;
     private ID3D11InputLayout* inputLayout;
 
+    private ID3D11Texture2D* texture;
+    private ID3D11ShaderResourceView* textureView;
+    private ID3D11SamplerState* samplerState;
+
     private int width;
     private int height;
 
@@ -614,18 +754,17 @@ public unsafe sealed class CubeRenderer : IDisposable
     private struct Vertex
     {
         public Vector3 Position;
-        public Vector4 Color;
+        public Vector2 TexCoord;
 
         public Vertex(
             float x,
             float y,
             float z,
-            float r,
-            float g,
-            float b)
+            float u,
+            float v)
         {
             Position = new Vector3(x, y, z);
-            Color = new Vector4(r, g, b, 1.0f);
+            TexCoord = new Vector2(u, v);
         }
     }
 
@@ -735,6 +874,83 @@ public unsafe sealed class CubeRenderer : IDisposable
         CreateRenderTargets();
 
         CreateGeometry();
+    }
+
+
+    // ------------------------------------------------------
+    // Resize
+    //
+    // Called whenever the host window's client area changes
+    // size. The swap chain's back buffer is a fixed-resolution
+    // texture created in Initialize(); DXGI does NOT resize it
+    // automatically when the window changes size, it just
+    // stretches that fixed buffer to fill the new client area
+    // on Present, non-uniformly if width and height didn't
+    // change by the same ratio. That's what turns the cube
+    // into a cuboid on resize.
+    //
+    // The fix: release the views that reference the old back
+    // buffer, ask the swap chain to actually reallocate its
+    // buffer at the new size (ResizeBuffers), update the width/
+    // height fields the projection's aspect-ratio math reads
+    // from, and recreate the render-target/depth views and
+    // viewport at the new size.
+    // ------------------------------------------------------
+
+    public void Resize(
+        int w,
+        int h)
+    {
+        if (swapChain == null)
+            return;
+
+        if (w <= 0 || h <= 0)
+            return;
+
+        if (w == width && h == height)
+            return;
+
+
+        // Nothing may still be bound to the old back buffer's
+        // render target view when ResizeBuffers is called, or
+        // it fails with an "outstanding references" error.
+        context->OMSetRenderTargets(
+            0,
+            null,
+            null
+        );
+
+
+        if (renderTarget != null)
+        {
+            renderTarget->Release();
+            renderTarget = null;
+        }
+
+        if (depthView != null)
+        {
+            depthView->Release();
+            depthView = null;
+        }
+
+
+        int hr =
+            swapChain->ResizeBuffers(
+                0,
+                (uint)w,
+                (uint)h,
+                Format.FormatUnknown,
+                0
+            );
+
+        if (hr < 0)
+            Marshal.ThrowExceptionForHR(hr);
+
+
+        width = w;
+        height = h;
+
+        CreateRenderTargets();
     }
 
 
@@ -891,47 +1107,53 @@ int hr =
         // Each face gets its own 4 vertices (24 total instead
         // of 8) so that no two faces share a vertex. If faces
         // shared corner vertices, the GPU would interpolate
-        // between each corner's color across the face, causing
-        // adjacent faces to blend into each other. Giving every
-        // face its own 4 same-colored vertices means each face
-        // renders as one solid, distinct color.
+        // texture coordinates from a corner shared by two
+        // faces, causing the texture to smear across the
+        // shared edge. Giving every face its own 4 vertices
+        // means each face gets a clean, independent copy of
+        // the full texture.
+        //
+        // Each face maps the whole image onto itself: UV (0,0)
+        // is the top-left corner of the image and (1,1) is the
+        // bottom-right corner, per the two in-plane axes of
+        // that face.
         Vertex[] vertices =
         {
-            // Front face (z = -1) - Yellow
-            new Vertex(-1, -1, -1,  1, 1, 0),
-            new Vertex(-1,  1, -1,  1, 1, 0),
-            new Vertex( 1,  1, -1,  1, 1, 0),
-            new Vertex( 1, -1, -1,  1, 1, 0),
+            // Front face (z = -1)
+            new Vertex(-1, -1, -1,  1, 1),
+            new Vertex(-1,  1, -1,  1, 0),
+            new Vertex( 1,  1, -1,  0, 0),
+            new Vertex( 1, -1, -1,  0, 1),
 
-            // Back face (z = 1) - Blue
-            new Vertex(-1, -1,  1,  0, 0, 1),
-            new Vertex( 1,  1,  1,  0, 0, 1),
-            new Vertex(-1,  1,  1,  0, 0, 1),
-            new Vertex( 1, -1,  1,  0, 0, 1),
+            // Back face (z = 1)
+            new Vertex(-1, -1,  1,  0, 1),
+            new Vertex( 1,  1,  1,  1, 0),
+            new Vertex(-1,  1,  1,  0, 0),
+            new Vertex( 1, -1,  1,  1, 1),
 
-            // Left face (x = -1) - Cyan
-            new Vertex(-1, -1,  1,  0, 1, 1),
-            new Vertex(-1,  1,  1,  0, 1, 1),
-            new Vertex(-1,  1, -1,  0, 1, 1),
-            new Vertex(-1, -1, -1,  0, 1, 1),
+            // Left face (x = -1)
+            new Vertex(-1, -1,  1,  1, 1),
+            new Vertex(-1,  1,  1,  1, 0),
+            new Vertex(-1,  1, -1,  0, 0),
+            new Vertex(-1, -1, -1,  0, 1),
 
-            // Right face (x = 1) - Red
-            new Vertex( 1, -1, -1,  1, 0, 0),
-            new Vertex( 1,  1, -1,  1, 0, 0),
-            new Vertex( 1,  1,  1,  1, 0, 0),
-            new Vertex( 1, -1,  1,  1, 0, 0),
+            // Right face (x = 1)
+            new Vertex( 1, -1, -1,  1, 1),
+            new Vertex( 1,  1, -1,  1, 0),
+            new Vertex( 1,  1,  1,  0, 0),
+            new Vertex( 1, -1,  1,  0, 1),
 
-            // Top face (y = 1) - Green
-            new Vertex(-1,  1, -1,  0, 1, 0),
-            new Vertex(-1,  1,  1,  0, 1, 0),
-            new Vertex( 1,  1,  1,  0, 1, 0),
-            new Vertex( 1,  1, -1,  0, 1, 0),
+            // Top face (y = 1)
+            new Vertex(-1,  1, -1,  1, 1),
+            new Vertex(-1,  1,  1,  1, 0),
+            new Vertex( 1,  1,  1,  0, 0),
+            new Vertex( 1,  1, -1,  0, 1),
 
-            // Bottom face (y = -1) - Magenta
-            new Vertex(-1, -1,  1,  1, 0, 1),
-            new Vertex(-1, -1, -1,  1, 0, 1),
-            new Vertex( 1, -1, -1,  1, 0, 1),
-            new Vertex( 1, -1,  1,  1, 0, 1)
+            // Bottom face (y = -1)
+            new Vertex(-1, -1,  1,  0, 0),
+            new Vertex(-1, -1, -1,  0, 1),
+            new Vertex( 1, -1, -1,  1, 1),
+            new Vertex( 1, -1,  1,  1, 0)
         };
 
 
@@ -940,23 +1162,23 @@ int hr =
         // (0-3, 4-7, 8-11, ...) instead of the shared 8.
         uint[] indices =
         {
-             0,  1,  2,
-             0,  2,  3,
+             0,  2,  1,
+             0,  3,  2,
 
-             4,  5,  6,
-             4,  7,  5,
+             4,  6,  5,
+             4,  5,  7,
 
-             8,  9, 10,
-             8, 10, 11,
+             8,  10, 9,
+             8, 11, 10,
 
-            12, 13, 14,
-            12, 14, 15,
+            12, 14, 13,
+            12, 15, 14,
 
-            16, 17, 18,
-            16, 18, 19,
+            16, 18, 17,
+            16, 19, 18,
 
-            20, 21, 22,
-            20, 22, 23
+            20, 22, 21,
+            20, 23, 22
         };
 
 
@@ -1128,9 +1350,9 @@ int hr =
                     "POSITION");
 
 
-            IntPtr colorName =
+            IntPtr texCoordName =
                 Marshal.StringToCoTaskMemAnsi(
-                    "COLOR");
+                    "TEXCOORD");
 
 
             try
@@ -1160,12 +1382,12 @@ int hr =
                     new InputElementDesc
                     {
                         SemanticName =
-                            (byte*)colorName,
+                            (byte*)texCoordName,
 
                         SemanticIndex = 0,
 
                         Format =
-                            Format.FormatR32G32B32A32Float,
+                            Format.FormatR32G32Float,
 
                         InputSlot = 0,
 
@@ -1211,7 +1433,7 @@ int hr =
                     positionName);
 
                 Marshal.FreeCoTaskMem(
-                    colorName);
+                    texCoordName);
             }
         }
 
@@ -1240,6 +1462,132 @@ int hr =
             pixelShader =
                 newPixelShader;
         }
+    }
+
+
+    public void LoadTexture(
+        byte[] pixels,
+        int texWidth,
+        int texHeight,
+        int rowPitch)
+    {
+        fixed (
+            byte* pPixels =
+                pixels)
+        {
+            var texDesc =
+                new Texture2DDesc
+                {
+                    Width = (uint)texWidth,
+                    Height = (uint)texHeight,
+
+                    MipLevels = 1,
+                    ArraySize = 1,
+
+                    Format =
+                        Format.FormatB8G8R8A8Unorm,
+
+                    SampleDesc =
+                        new SampleDesc
+                        {
+                            Count = 1,
+                            Quality = 0
+                        },
+
+                    Usage = Usage.Immutable,
+
+                    BindFlags =
+                        (uint)BindFlag.ShaderResource
+                };
+
+
+            var subresource =
+                new SubresourceData
+                {
+                    PSysMem = pPixels,
+                    SysMemPitch = (uint)rowPitch
+                };
+
+
+            ID3D11Texture2D* newTexture = null;
+
+
+            int hr =
+                device->CreateTexture2D(
+                    &texDesc,
+                    &subresource,
+                    &newTexture
+                );
+
+
+            if (hr < 0)
+                Marshal.ThrowExceptionForHR(hr);
+
+
+            texture = newTexture;
+        }
+
+
+        // Passing null for the description creates a view of
+        // the entire resource using the texture's own format,
+        // which is exactly what's needed here.
+        ID3D11ShaderResourceView* newTextureView = null;
+
+
+        int hr2 =
+            device->CreateShaderResourceView(
+                (ID3D11Resource*)texture,
+                null,
+                &newTextureView
+            );
+
+
+        if (hr2 < 0)
+            Marshal.ThrowExceptionForHR(hr2);
+
+
+        textureView = newTextureView;
+
+
+        var samplerDesc =
+            new SamplerDesc
+            {
+                Filter =
+                    Filter.MinMagMipLinear,
+
+                AddressU =
+                    TextureAddressMode.Wrap,
+
+                AddressV =
+                    TextureAddressMode.Wrap,
+
+                AddressW =
+                    TextureAddressMode.Wrap,
+
+                ComparisonFunc =
+                    ComparisonFunc.Never,
+
+                MinLOD = 0,
+
+                MaxLOD = float.MaxValue
+            };
+
+
+        ID3D11SamplerState* newSampler = null;
+
+
+        int hr3 =
+            device->CreateSamplerState(
+                &samplerDesc,
+                &newSampler
+            );
+
+
+        if (hr3 < 0)
+            Marshal.ThrowExceptionForHR(hr3);
+
+
+        samplerState = newSampler;
     }
 
 
@@ -1281,7 +1629,7 @@ int hr =
                 new Vector3(
                     0,
                     0,
-                    -9),
+                    -6),
 
                 Vector3.Zero,
 
@@ -1289,45 +1637,15 @@ int hr =
             );
 
 
-        // A middle-ground FOV/distance: strong enough
-        // perspective that the near face reliably reads as
-        // bigger than the far face (rather than that cue
-        // being swamped by per-face foreshortening from the
-        // rotation), but not as wide/close as the original
-        // setup, which produced excessive keystone distortion.
-        // Orthographic projection: parallel lines stay
-        // parallel, and there is no near/far size difference
-        // (the far face is drawn the same size as the near
-        // face). The only remaining size variation is per-face
-        // foreshortening from actual 3D rotation, which is an
-        // inherent part of anything reading as a cube rather
-        // than a flat shape.
-        //
-        // orthoHeight is the world-space height of the view
-        // volume; orthoWidth is scaled by the window's aspect
-        // ratio so the cube isn't stretched.
-        //
-        // The cube's corners are up to sqrt(3) (~1.73) units
-        // from its center (the space diagonal), so as it
-        // rotates, a corner can swing that far from center in
-        // any direction. orthoHeight needs to be at least
-        // 2 * 1.73 (~3.46) to keep every corner on screen at
-        // every angle. 4.0 keeps that margin while making the
-        // cube appear 1.5x bigger than the previous 6.0.
-        float orthoHeight = 4.0f;
-
-        float orthoWidth =
-            orthoHeight *
-            (float)width /
-            (float)height;
-
+        // Perspective projection: nearer things are drawn larger.
+        // 38 degrees vertical FOV at distance 6 keeps the rotating
+        // cube (corner radius about 1.73) fully on screen in a
+        // square window.
         Matrix4x4 projection =
-            Matrix4x4.CreateOrthographic(
-                orthoWidth,
-                orthoHeight,
-
+            Matrix4x4.CreatePerspectiveFieldOfView(
+                MathF.PI * 38.0f / 180.0f,
+                (float)width / (float)height,
                 0.1f,
-
                 200.0f
             );
 
@@ -1432,6 +1750,28 @@ context->IASetPrimitiveTopology(
         );
 
 
+        ID3D11ShaderResourceView* srv =
+            textureView;
+
+
+        context->PSSetShaderResources(
+            0,
+            1,
+            &srv
+        );
+
+
+        ID3D11SamplerState* sampler =
+            samplerState;
+
+
+        context->PSSetSamplers(
+            0,
+            1,
+            &sampler
+        );
+
+
         context->DrawIndexed(
             36,
             0,
@@ -1451,6 +1791,27 @@ context->IASetPrimitiveTopology(
 
     public void Dispose()
     {
+        if (samplerState != null)
+        {
+            samplerState->Release();
+            samplerState = null;
+        }
+
+
+        if (textureView != null)
+        {
+            textureView->Release();
+            textureView = null;
+        }
+
+
+        if (texture != null)
+        {
+            texture->Release();
+            texture = null;
+        }
+
+
         if (inputLayout != null)
         {
             inputLayout->Release();
@@ -1558,7 +1919,7 @@ $options =
 
 $compilation =
     [Microsoft.CodeAnalysis.CSharp.CSharpCompilation]::Create(
-        'SilkD3D11CubeBridge',
+        'SilkD3D11CubeBridge' + $([System.Random]::new().Next()),    #append random string to avoid 'Assembly with same name is already loaded' when ran multiple times
         [Microsoft.CodeAnalysis.SyntaxTree[]]@(
             $tree
         ),
@@ -1958,7 +2319,7 @@ $shaderTree =
 
 $shaderCompilation =
     [Microsoft.CodeAnalysis.CSharp.CSharpCompilation]::Create(
-        'ShaderCompiler',
+        'ShaderCompiler' + $([System.Random]::new().Next()), #append random string to avoid 'Assembly with same name is already loaded' when ran multiple times
         [Microsoft.CodeAnalysis.SyntaxTree[]]@(
             $shaderTree
         ),
@@ -2064,7 +2425,7 @@ struct VSInput
 {
     float3 Position : POSITION;
 
-    float4 Color : COLOR;
+    float2 TexCoord : TEXCOORD;
 };
 
 
@@ -2072,7 +2433,7 @@ struct VSOutput
 {
     float4 Position : SV_POSITION;
 
-    float4 Color : COLOR;
+    float2 TexCoord : TEXCOORD;
 };
 
 
@@ -2093,8 +2454,8 @@ VSOutput main(
         );
 
 
-    output.Color =
-        input.Color;
+    output.TexCoord =
+        input.TexCoord;
 
 
     return output;
@@ -2104,11 +2465,15 @@ VSOutput main(
 
 $pixelShader =
 @'
+Texture2D CubeTexture : register(t0);
+SamplerState CubeSampler : register(s0);
+
+
 struct PSInput
 {
     float4 Position : SV_POSITION;
 
-    float4 Color : COLOR;
+    float2 TexCoord : TEXCOORD;
 };
 
 
@@ -2117,7 +2482,11 @@ float4 main(
 )
     : SV_TARGET
 {
-    return input.Color;
+    return
+        CubeTexture.Sample(
+            CubeSampler,
+            input.TexCoord
+        );
 }
 '@
 
@@ -2176,7 +2545,7 @@ $form.Text =
 $form.ClientSize =
     [System.Drawing.Size]::new(
         640,
-        480
+        640
     )
 
 
@@ -2267,6 +2636,135 @@ $fpsLabel.BringToFront()
 
 
 # ============================================================
+# Rotation speed overlay label
+#
+# Sits directly below the FPS label and shows the current
+# speed multiplier plus the key hint, so the control scheme
+# is discoverable without needing separate instructions.
+# ============================================================
+
+$speedLabel =
+    [System.Windows.Forms.Label]::new()
+
+
+$speedLabel.AutoSize =
+    $true
+
+$speedLabel.BackColor =
+    [System.Drawing.Color]::Black
+
+$speedLabel.ForeColor =
+    [System.Drawing.Color]::Lime
+
+$speedLabel.Font =
+    [System.Drawing.Font]::new(
+        'Consolas',
+        12,
+        [System.Drawing.FontStyle]::Bold
+    )
+
+$speedLabel.Location =
+    [System.Drawing.Point]::new(
+        10,
+        36
+    )
+
+$speedLabel.Text =
+    'Speed: 1.0x  (<- / -> to adjust)'
+
+
+$form.Controls.Add(
+    $speedLabel
+)
+
+$speedLabel.BringToFront()
+
+
+# ============================================================
+# Rotation state
+#
+# The cube's rotation angle is accumulated frame-by-frame as
+# (deltaTime * Speed) rather than fed the stopwatch's raw
+# elapsed time directly. That way, changing Speed changes the
+# rate the angle grows from then on, with no jump or snap in
+# the cube's current orientation when the speed changes.
+#
+# A hashtable is used for the same reason as $FpsState: it's a
+# reference type, so the KeyDown handler below (which runs in
+# its own scriptblock) can mutate Speed and have that mutation
+# seen by the idle/render loop.
+# ============================================================
+
+$RotationState =
+    @{
+        Angle       = 0.0
+        Speed       = 1.0
+        LastElapsed = $stopwatch.Elapsed.TotalSeconds
+    }
+
+$RotationState.MinSpeed = 0.0
+$RotationState.MaxSpeed = 15.0
+$RotationState.SpeedStep = 0.1
+
+
+# ============================================================
+# Keyboard: rotation speed control
+#
+# KeyPreview lets the form see arrow-key presses before any
+# child control (like the labels) would, so no control needs
+# focus for this to work.
+# ============================================================
+
+$form.KeyPreview =
+    $true
+
+$form.Add_KeyDown(
+    [System.Windows.Forms.KeyEventHandler]{
+
+        param(
+            $sender,
+            $eventArgs
+        )
+
+
+        if (
+            $eventArgs.KeyCode -eq
+                [System.Windows.Forms.Keys]::Left
+        )
+        {
+            $RotationState.Speed =
+                [Math]::Max(
+                    $RotationState.MinSpeed,
+                    $RotationState.Speed -
+                        $RotationState.SpeedStep
+                )
+        }
+        elseif (
+            $eventArgs.KeyCode -eq
+                [System.Windows.Forms.Keys]::Right
+        )
+        {
+            $RotationState.Speed =
+                [Math]::Min(
+                    $RotationState.MaxSpeed,
+                    $RotationState.Speed +
+                        $RotationState.SpeedStep
+                )
+        }
+        else
+        {
+            return
+        }
+
+
+        $speedLabel.Text =
+            'Speed: {0:0.0}x  (<- / -> to adjust)' -f
+            $RotationState.Speed
+    }
+)
+
+
+# ============================================================
 # Form shown
 # ============================================================
 
@@ -2289,6 +2787,50 @@ $form.Add_Shown(
         $renderer.SetShaders(
             [byte[]]$vs,
             [byte[]]$ps
+        )
+
+
+        $renderer.LoadTexture(
+            [byte[]]$TextureInfo.Pixels,
+            [int]$TextureInfo.Width,
+            [int]$TextureInfo.Height,
+            [int]$TextureInfo.Stride
+        )
+    }
+)
+
+
+# ============================================================
+# Resize handling
+#
+# ClientSizeChanged fires for every kind of client-area resize
+# (dragging an edge, maximizing, restoring, DPI changes moving
+# the window, etc.), unlike Resize which is caption/state-
+# based. Minimized windows report a ClientSize of 0x0, which
+# is guarded against both here and inside Resize() itself.
+# ============================================================
+
+$form.Add_ClientSizeChanged(
+    [System.EventHandler]{
+
+        param(
+            $sender,
+            $args
+        )
+
+
+        if (
+            ($null -eq $renderer) -or
+            ($form.WindowState -eq [System.Windows.Forms.FormWindowState]::Minimized)
+        )
+        {
+            return
+        }
+
+
+        $renderer.Resize(
+            [int]$form.ClientSize.Width,
+            [int]$form.ClientSize.Height
         )
     }
 )
@@ -2324,8 +2866,30 @@ $idleHandler =
             )
         )
         {
+            # --------------------------------------------------
+            # Advance the rotation angle by (deltaTime * Speed)
+            # instead of passing the stopwatch's raw elapsed
+            # time straight into the renderer. See $RotationState
+            # above for why.
+            # --------------------------------------------------
+
+            $currentElapsed =
+                $stopwatch.Elapsed.TotalSeconds
+
+            $deltaTime =
+                $currentElapsed -
+                $RotationState.LastElapsed
+
+            $RotationState.LastElapsed =
+                $currentElapsed
+
+            $RotationState.Angle +=
+                $deltaTime *
+                $RotationState.Speed
+
+
             $renderer.Render(
-                [float]$stopwatch.Elapsed.TotalSeconds
+                [float]$RotationState.Angle
             )
 
 
@@ -2371,7 +2935,6 @@ $idleHandler =
     $idleHandler
 )
 
-
 # ============================================================
 # Cleanup
 # ============================================================
@@ -2407,7 +2970,2475 @@ $form.Add_FormClosed(
 [System.Windows.Forms.Application]::Run(
     $form
 )
+}
 
+function func_d3d12_silk_cube2
+{
+#requires -Version 7.0
+
+# ============================================================
+# Silk.NET 2.22.0 - Direct3D 12 Rotating Textured Cube
+# Diffuse Light from Upper-Left (camera-relative) with Toggle
+#
+# Press L to toggle lighting on/off
+# Mouse: left-drag orbit, right-drag pan, scroll zoom
+# PowerShell 7+
+# Windows
+# ============================================================
+
+$ErrorActionPreference = 'Stop'
+
+$SilkVersion = '2.22.0'
+
+$BaseDirectory = [System.IO.Path]::Combine(
+    [System.Environment]::GetFolderPath(
+        [System.Environment+SpecialFolder]::LocalApplicationData
+    ),
+    'SilkNetD3D12Triangle'
+)
+
+$PackageDirectory = [System.IO.Path]::Combine(
+    $BaseDirectory,
+    'packages'
+)
+
+[System.IO.Directory]::CreateDirectory($PackageDirectory) | Out-Null
+
+# ============================================================
+# HTTP / NuGet helpers
+# ============================================================
+
+$http = [System.Net.Http.HttpClient]::new()
+$http.DefaultRequestHeaders.UserAgent.ParseAdd(
+    'Silk.NET-2.22-D3D12-PowerShell'
+)
+
+function Download-Bytes {
+    param([string]$Url)
+
+    $task = $http.GetByteArrayAsync($Url)
+    return $task.GetAwaiter().GetResult()
+}
+
+function Install-Package {
+    param(
+        [string]$Id,
+        [string]$Version
+    )
+
+    $idLower = $Id.ToLowerInvariant()
+    $versionLower = $Version.ToLowerInvariant()
+
+    $packageRoot = [System.IO.Path]::Combine(
+        $PackageDirectory,
+        "$idLower.$versionLower"
+    )
+
+    $nupkg = [System.IO.Path]::Combine(
+        $packageRoot,
+        "$idLower.$versionLower.nupkg"
+    )
+
+    $content = [System.IO.Path]::Combine(
+        $packageRoot,
+        'content'
+    )
+
+    [System.IO.Directory]::CreateDirectory($packageRoot) | Out-Null
+
+    if (-not [System.IO.File]::Exists($nupkg)) {
+        [System.Console]::WriteLine(
+            "Downloading $Id $Version ..."
+        )
+
+        $url =
+            "https://api.nuget.org/v3-flatcontainer/" +
+            "$idLower/$versionLower/" +
+            "$idLower.$versionLower.nupkg"
+
+        [System.IO.File]::WriteAllBytes(
+            $nupkg,
+            (Download-Bytes $url)
+        )
+    }
+
+    if (-not [System.IO.Directory]::Exists($content)) {
+        [System.Console]::WriteLine(
+            "Extracting $Id $Version ..."
+        )
+
+        [System.IO.Compression.ZipFile]::ExtractToDirectory(
+            $nupkg,
+            $content
+        )
+    }
+
+    return $content
+}
+
+Install-Package 'Silk.NET.Direct3D12' $SilkVersion | Out-Null
+Install-Package 'Silk.NET.Core'       $SilkVersion | Out-Null
+Install-Package 'Silk.NET.DXGI'       $SilkVersion | Out-Null
+Install-Package 'Silk.NET.Maths'      $SilkVersion | Out-Null
+
+$http.Dispose()
+
+# ============================================================
+# Locate DLLs
+# ============================================================
+
+$allDlls = [System.IO.Directory]::GetFiles(
+    $PackageDirectory,
+    '*.dll',
+    [System.IO.SearchOption]::AllDirectories
+)
+
+$SilkCore = $null
+$SilkD3D12 = $null
+$SilkDXGI = $null
+$SilkMaths = $null
+
+foreach ($dll in $allDlls) {
+    $name = [System.IO.Path]::GetFileName($dll)
+
+    if ($name -eq 'Silk.NET.Core.dll' -and $dll -match '\\lib\\') {
+        $SilkCore = $dll
+    }
+
+    if ($name -eq 'Silk.NET.Direct3D12.dll' -and $dll -match '\\lib\\') {
+        $SilkD3D12 = $dll
+    }
+
+    if ($name -eq 'Silk.NET.DXGI.dll' -and $dll -match '\\lib\\') {
+        $SilkDXGI = $dll
+    }
+
+    if ($name -eq 'Silk.NET.Maths.dll' -and $dll -match '\\lib\\') {
+        $SilkMaths = $dll
+    }
+}
+
+if ($null -eq $SilkCore)   { throw 'Silk.NET.Core.dll was not found.' }
+if ($null -eq $SilkD3D12)  { throw 'Silk.NET.Direct3D12.dll was not found.' }
+if ($null -eq $SilkDXGI)   { throw 'Silk.NET.DXGI.dll was not found.' }
+if ($null -eq $SilkMaths)  { throw 'Silk.NET.Maths.dll was not found.' }
+
+[System.Reflection.Assembly]::LoadFrom($SilkCore) | Out-Null
+[System.Reflection.Assembly]::LoadFrom($SilkD3D12) | Out-Null
+[System.Reflection.Assembly]::LoadFrom($SilkDXGI) | Out-Null
+[System.Reflection.Assembly]::LoadFrom($SilkMaths) | Out-Null
+
+# ============================================================
+# Roslyn references
+# ============================================================
+
+$references = [System.Collections.Generic.List[
+    Microsoft.CodeAnalysis.MetadataReference
+]]::new()
+
+$tpa = [System.AppContext]::GetData(
+    'TRUSTED_PLATFORM_ASSEMBLIES'
+)
+
+if ($null -eq $tpa) {
+    throw 'TRUSTED_PLATFORM_ASSEMBLIES is unavailable.'
+}
+
+foreach ($runtimeAssembly in (
+    $tpa -split [System.IO.Path]::PathSeparator
+)) {
+    if ([string]::IsNullOrWhiteSpace($runtimeAssembly)) {
+        continue
+    }
+
+    try {
+        $references.Add(
+            [Microsoft.CodeAnalysis.MetadataReference]::CreateFromFile(
+                $runtimeAssembly
+            )
+        )
+    }
+    catch {
+    }
+}
+
+$references.Add(
+    [Microsoft.CodeAnalysis.MetadataReference]::CreateFromFile($SilkCore)
+)
+$references.Add(
+    [Microsoft.CodeAnalysis.MetadataReference]::CreateFromFile($SilkD3D12)
+)
+$references.Add(
+    [Microsoft.CodeAnalysis.MetadataReference]::CreateFromFile($SilkDXGI)
+)
+$references.Add(
+    [Microsoft.CodeAnalysis.MetadataReference]::CreateFromFile($SilkMaths)
+)
+
+# ============================================================
+# D3D12 bridge (with toggleable diffuse light)
+# ============================================================
+
+$bridgeSource = @'
+using System;
+using System.Runtime.InteropServices;
+using Silk.NET.Core.Native;
+using Silk.NET.Direct3D12;
+using Silk.NET.DXGI;
+using Silk.NET.Maths;
+
+public sealed unsafe class TriangleRenderer : IDisposable
+{
+    private D3D12 d3d12;
+    private DXGI dxgi;
+
+    private ComPtr<ID3D12Device> device;
+    private ComPtr<ID3D12CommandQueue> commandQueue;
+    private readonly ComPtr<ID3D12CommandAllocator>[] commandAllocators = new ComPtr<ID3D12CommandAllocator>[2];
+    private ComPtr<ID3D12GraphicsCommandList> commandList;
+
+    private ComPtr<IDXGISwapChain3> swapChain;
+    private ComPtr<IDXGIFactory4> factory;
+
+    private ComPtr<ID3D12DescriptorHeap> rtvHeap;
+    private ComPtr<ID3D12Resource> renderTargets0;
+    private ComPtr<ID3D12Resource> renderTargets1;
+
+    private ComPtr<ID3D12DescriptorHeap> dsvHeap;
+    private ComPtr<ID3D12Resource> depthStencilBuffer;
+
+    private ComPtr<ID3D12Resource> textureResource;
+    private ComPtr<ID3D12DescriptorHeap> srvHeap;
+
+    private ComPtr<ID3D12Resource> vertexBuffer;
+    private ComPtr<ID3D12Resource> indexBuffer;
+    private uint vertexCount;
+    private uint indexCount;
+    private ComPtr<ID3D12RootSignature> rootSignature;
+    private ComPtr<ID3D12PipelineState> pipelineState;
+
+    private ComPtr<ID3D12Fence> fence;
+    private ulong fenceValue;
+    private readonly ulong[] frameFenceValues = new ulong[2];
+    private IntPtr fenceEvent;
+    private IntPtr windowHandle;
+
+    private uint rtvIncrement;
+    private int width;
+    private int height;
+
+    private float yaw;
+    private float pitch;
+    private float distance = 3.0f;
+    private float targetX;
+    private float targetY;
+    private float targetZ;
+
+    private bool _useLighting = true;  // toggle for lighting
+
+    private readonly System.Diagnostics.Stopwatch fpsStopwatch = System.Diagnostics.Stopwatch.StartNew();
+    private int fpsFrameCount;
+    private double fpsAccumulatedSeconds;
+
+    public float CurrentFps { get; private set; }
+
+    public string LastError { get; private set; }
+
+    // Public method to toggle lighting
+    public void SetLightingEnabled(bool enabled)
+    {
+        _useLighting = enabled;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Vertex
+    {
+        public float X, Y, Z;
+        public float R, G, B;
+        public float U, V;
+        public float NX, NY, NZ;
+
+        public Vertex(float x, float y, float z, float r, float g, float b, float u, float v, float nx, float ny, float nz)
+        {
+            X = x; Y = y; Z = z;
+            R = r; G = g; B = b;
+            U = u; V = v;
+            NX = nx; NY = ny; NZ = nz;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRootSignatureDesc
+    {
+        public uint NumParameters;
+        public IntPtr Parameters;
+        public uint NumStaticSamplers;
+        public IntPtr StaticSamplers;
+        public uint Flags;
+    }
+
+    [DllImport("d3d12.dll", CallingConvention = CallingConvention.StdCall)]
+    private static extern int D3D12SerializeRootSignature(
+        ref NativeRootSignatureDesc desc,
+        uint version,
+        out IntPtr blob,
+        out IntPtr errorBlob);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr CreateEvent(IntPtr eventAttributes, bool manualReset, bool initialState, string name);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool CloseHandle(IntPtr handle);
+
+    private static readonly string LogPath =
+        System.IO.Path.Combine(
+            System.Environment.GetFolderPath(System.Environment.SpecialFolder.Desktop),
+            "d3d12_triangle_log.txt");
+
+    private static void Log(string message)
+    {
+        try
+        {
+            System.IO.File.AppendAllText(
+                LogPath,
+                DateTime.Now.ToString("HH:mm:ss.fff") + "  " + message + Environment.NewLine);
+        }
+        catch { /* never let logging itself crash the app */ }
+    }
+
+    public void Initialize(IntPtr hwnd, int w, int h)
+    {
+        try
+        {
+            System.IO.File.WriteAllText(LogPath, "");
+            Log("Initialize starting. hwnd=" + hwnd + " w=" + w + " h=" + h);
+
+            windowHandle = hwnd;
+            width = w;
+            height = h;
+
+            Log("Calling D3D12.GetApi()...");
+            d3d12 = D3D12.GetApi();
+            Log("D3D12.GetApi() returned OK.");
+
+            Log("Calling DXGI.GetApi()...");
+            dxgi = DXGI.GetApi();
+            Log("DXGI.GetApi() returned OK.");
+
+            Log("Calling CreateDevice()...");
+            CreateDevice();
+            Log("CreateDevice() returned OK.");
+
+            Log("Calling CreateQueue()...");
+            CreateQueue();
+            Log("Calling CreateSwapChain()...");
+            CreateSwapChain(hwnd);
+            Log("Calling CreateRTVHeap()...");
+            CreateRTVHeap();
+            Log("Calling CreateRenderTargets()...");
+            CreateRenderTargets();
+            Log("Calling CreateDepthBuffer()...");
+            CreateDepthBuffer();
+            Log("Calling CreateCube()...");
+            CreateCube();
+            Log("Calling CreateRootSignature()...");
+            CreateRootSignature();
+            Log("Calling CreateCommandObjects()...");
+            CreateCommandObjects();
+            Log("Calling CreateFence()...");
+            CreateFence();
+            Log("Calling CreateTexture()...");
+            CreateTexture();
+            Log("Initialize completed successfully.");
+        }
+        catch (Exception ex)
+        {
+            Log("EXCEPTION: " + ex.GetType().FullName);
+            Log("Message: " + ex.Message);
+            Log("HResult: 0x" + ex.HResult.ToString("X8"));
+            Log("StackTrace: " + ex.StackTrace);
+
+            var inner = ex.InnerException;
+            int depth = 0;
+            while (inner != null && depth < 5)
+            {
+                Log("InnerException[" + depth + "]: " + inner.GetType().FullName +
+                    " HResult=0x" + inner.HResult.ToString("X8") + " Message=" + inner.Message);
+                inner = inner.InnerException;
+                depth++;
+            }
+
+            LastError = ex.Message + "\n" + ex.StackTrace;
+            throw;
+        }
+    }
+
+    private void CreateDevice()
+    {
+        try
+        {
+            try
+            {
+                var debugHr = d3d12.GetDebugInterface(out ComPtr<ID3D12Debug> debugInterface);
+                if (debugHr >= 0)
+                {
+                    debugInterface.EnableDebugLayer();
+                    debugInterface.Dispose();
+                    Log("D3D12 debug layer enabled.");
+                }
+                else
+                {
+                    Log("D3D12 debug layer unavailable (0x" + debugHr.ToString("X8") + ") - continuing without it.");
+                }
+            }
+            catch (Exception debugEx)
+            {
+                Log("D3D12 debug layer setup skipped: " + debugEx.Message);
+            }
+
+            ComPtr<IUnknown> nullUnknown = default;
+            var hr = d3d12.CreateDevice(nullUnknown, D3DFeatureLevel.Level110, out device);
+
+            if (hr < 0)
+            {
+                string hwError = "0x" + hr.ToString("X8") + " (" + new System.ComponentModel.Win32Exception(hr).Message + ")";
+                Console.WriteLine("Hardware device creation failed: " + hwError);
+                Console.WriteLine("Retrying with WARP software adapter...");
+
+                ComPtr<IDXGIFactory4> tempFactory = default;
+                var factoryHr = dxgi.CreateDXGIFactory(out tempFactory);
+                if (factoryHr < 0)
+                {
+                    Marshal.ThrowExceptionForHR(factoryHr);
+                }
+
+                var adapterGuid = SilkMarshal.GuidOf<IDXGIAdapter>();
+                IDXGIAdapter* warpAdapterPtr = null;
+                var warpHr = ((IDXGIFactory4*)tempFactory.Handle)->EnumWarpAdapter(&adapterGuid, (void**)&warpAdapterPtr);
+
+                if (warpHr < 0)
+                {
+                    tempFactory.Dispose();
+                    string combined = "Hardware device failed: " + hwError +
+                        "\nWARP adapter enumeration also failed: 0x" + warpHr.ToString("X8");
+                    throw new InvalidOperationException(combined);
+                }
+
+                var warpAdapter = new ComPtr<IDXGIAdapter>(warpAdapterPtr);
+                var warpUnknown = new ComPtr<IUnknown>((IUnknown*)warpAdapterPtr);
+                hr = d3d12.CreateDevice(warpUnknown, D3DFeatureLevel.Level110, out device);
+
+                warpAdapter.Dispose();
+                tempFactory.Dispose();
+
+                if (hr < 0)
+                {
+                    string warpError = "0x" + hr.ToString("X8") + " (" + new System.ComponentModel.Win32Exception(hr).Message + ")";
+                    throw new InvalidOperationException(
+                        "Hardware device failed: " + hwError + "\nWARP device also failed: " + warpError);
+                }
+
+                Console.WriteLine("Device created successfully using WARP software adapter.");
+            }
+        }
+        catch (Exception ex)
+        {
+            LastError = "CreateDevice failed: " + ex.Message;
+            throw;
+        }
+    }
+
+    private void CreateQueue()
+    {
+        try
+        {
+            var desc = new CommandQueueDesc
+            {
+                Type = CommandListType.Direct,
+                Priority = (int)CommandQueuePriority.Normal,
+                Flags = CommandQueueFlags.None,
+                NodeMask = 0
+            };
+
+            var hr = device.CreateCommandQueue(&desc, out commandQueue);
+            if (hr < 0)
+                Marshal.ThrowExceptionForHR(hr);
+        }
+        catch (Exception ex)
+        {
+            LastError = "CreateQueue failed: " + ex.Message;
+            throw;
+        }
+    }
+
+    private void CreateSwapChain(IntPtr hwnd)
+    {
+        try
+        {
+            var hr = dxgi.CreateDXGIFactory(out factory);
+            if (hr < 0)
+                Marshal.ThrowExceptionForHR(hr);
+
+            var desc = new SwapChainDesc1
+            {
+                Width = (uint)width,
+                Height = (uint)height,
+                Format = Format.FormatR8G8B8A8Unorm,
+                Stereo = false,
+                SampleDesc = new SampleDesc(1, 0),
+                BufferUsage = DXGI.UsageRenderTargetOutput,
+                BufferCount = 2,
+                Scaling = Scaling.Stretch,
+                SwapEffect = SwapEffect.FlipDiscard,
+                AlphaMode = AlphaMode.Ignore,
+                Flags = 0
+            };
+
+            var factory2 = new ComPtr<IDXGIFactory2>((IDXGIFactory2*)factory.Handle);
+            IDXGISwapChain1* temporary = null;
+            
+            hr = ((IDXGIFactory2*)factory2.Handle)->CreateSwapChainForHwnd(
+                (IUnknown*)commandQueue.Handle,
+                hwnd,
+                &desc,
+                null,
+                null,
+                &temporary);
+
+            if (hr < 0)
+                Marshal.ThrowExceptionForHR(hr);
+
+            var guid = SilkMarshal.GuidOf<IDXGISwapChain3>();
+            IDXGISwapChain3* swapChain3Ptr = null;
+            hr = temporary->QueryInterface(&guid, (void**)&swapChain3Ptr);
+            if (hr < 0)
+                Marshal.ThrowExceptionForHR(hr);
+            swapChain = new ComPtr<IDXGISwapChain3>(swapChain3Ptr);
+            temporary->Release();
+        }
+        catch (Exception ex)
+        {
+            LastError = "CreateSwapChain failed: " + ex.Message;
+            throw;
+        }
+    }
+
+    private void CreateRTVHeap()
+    {
+        try
+        {
+            var desc = new DescriptorHeapDesc
+            {
+                Type = DescriptorHeapType.Rtv,
+                NumDescriptors = 2,
+                Flags = DescriptorHeapFlags.None,
+                NodeMask = 0
+            };
+
+            var hr = device.CreateDescriptorHeap(&desc, out rtvHeap);
+            if (hr < 0)
+                Marshal.ThrowExceptionForHR(hr);
+
+            rtvIncrement = device.GetDescriptorHandleIncrementSize(DescriptorHeapType.Rtv);
+        }
+        catch (Exception ex)
+        {
+            LastError = "CreateRTVHeap failed: " + ex.Message;
+            throw;
+        }
+    }
+
+    private void CreateRenderTargets()
+    {
+        try
+        {
+            var handle = rtvHeap.GetCPUDescriptorHandleForHeapStart();
+
+            var guid = SilkMarshal.GuidOf<ID3D12Resource>();
+            ID3D12Resource* ptr0 = null;
+            var hr = swapChain.GetBuffer(0, &guid, (void**)&ptr0);
+            if (hr < 0)
+                Marshal.ThrowExceptionForHR(hr);
+            renderTargets0 = new ComPtr<ID3D12Resource>(ptr0);
+
+            ID3D12Resource* ptr1 = null;
+            hr = swapChain.GetBuffer(1, &guid, (void**)&ptr1);
+            if (hr < 0)
+            {
+                renderTargets0.Dispose();
+                Marshal.ThrowExceptionForHR(hr);
+            }
+            renderTargets1 = new ComPtr<ID3D12Resource>(ptr1);
+
+            device.CreateRenderTargetView(renderTargets0, null, handle);
+            handle.Ptr += rtvIncrement;
+            device.CreateRenderTargetView(renderTargets1, null, handle);
+        }
+        catch (Exception ex)
+        {
+            LastError = "CreateRenderTargets failed: " + ex.Message;
+            throw;
+        }
+    }
+
+    private void CreateDepthBuffer()
+    {
+        try
+        {
+            var dsvHeapDesc = new DescriptorHeapDesc
+            {
+                Type = (DescriptorHeapType)3,
+                NumDescriptors = 1,
+                Flags = DescriptorHeapFlags.None,
+                NodeMask = 0
+            };
+
+            var hr = device.CreateDescriptorHeap(&dsvHeapDesc, out dsvHeap);
+            if (hr < 0)
+                Marshal.ThrowExceptionForHR(hr);
+
+            CreateDepthResource();
+        }
+        catch (Exception ex)
+        {
+            LastError = "CreateDepthBuffer failed: " + ex.Message;
+            throw;
+        }
+    }
+
+    private void CreateDepthResource()
+    {
+        var heapProps = new HeapProperties
+        {
+            Type = (HeapType)1,
+            CPUPageProperty = CpuPageProperty.Unknown,
+            MemoryPoolPreference = MemoryPool.Unknown,
+            CreationNodeMask = 1,
+            VisibleNodeMask = 1
+        };
+
+        var resourceDesc = new ResourceDesc
+        {
+            Dimension = (ResourceDimension)3,
+            Alignment = 0,
+            Width = (ulong)width,
+            Height = (uint)height,
+            DepthOrArraySize = 1,
+            MipLevels = 1,
+            Format = (Format)40,
+            SampleDesc = new SampleDesc(1, 0),
+            Layout = (TextureLayout)0,
+            Flags = (ResourceFlags)0x2
+        };
+
+        var hr = device.CreateCommittedResource(
+            &heapProps,
+            HeapFlags.None,
+            &resourceDesc,
+            (ResourceStates)0x10,
+            null,
+            out depthStencilBuffer);
+
+        if (hr < 0)
+            Marshal.ThrowExceptionForHR(hr);
+
+        var dsvDesc = new DepthStencilViewDesc
+        {
+            Format = (Format)40,
+            ViewDimension = (DsvDimension)3
+        };
+
+        var handle = dsvHeap.GetCPUDescriptorHandleForHeapStart();
+        device.CreateDepthStencilView(depthStencilBuffer, &dsvDesc, handle);
+    }
+
+    private const string LogoImageBase64 =
+        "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";
+
+
+    private void CreateTexture()
+    {
+        try
+        {
+            byte[] imageBytes = Convert.FromBase64String(LogoImageBase64);
+
+            using var ms = new System.IO.MemoryStream(imageBytes);
+            using var decoded = new System.Drawing.Bitmap(ms);
+
+            using var bitmap = new System.Drawing.Bitmap(
+                decoded.Width, decoded.Height,
+                System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (var g = System.Drawing.Graphics.FromImage(bitmap))
+            {
+                g.DrawImage(decoded, 0, 0, decoded.Width, decoded.Height);
+            }
+
+            int texWidth = bitmap.Width;
+            int texHeight = bitmap.Height;
+
+            Log("Texture decoded: " + texWidth + "x" + texHeight);
+
+            var bmpData = bitmap.LockBits(
+                new System.Drawing.Rectangle(0, 0, texWidth, texHeight),
+                System.Drawing.Imaging.ImageLockMode.ReadOnly,
+                System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+
+            try
+            {
+                int srcStride = bmpData.Stride;
+                int rowBytes = texWidth * 4;
+                int alignedRowPitch = (rowBytes + 255) & ~255;
+                ulong uploadSize = (ulong)(alignedRowPitch * texHeight);
+
+                var texDesc = new ResourceDesc
+                {
+                    Dimension = (ResourceDimension)3,
+                    Alignment = 0,
+                    Width = (ulong)texWidth,
+                    Height = (uint)texHeight,
+                    DepthOrArraySize = 1,
+                    MipLevels = 1,
+                    Format = (Format)87,
+                    SampleDesc = new SampleDesc(1, 0),
+                    Layout = (TextureLayout)0,
+                    Flags = ResourceFlags.None
+                };
+
+                var defaultHeapProps = new HeapProperties
+                {
+                    Type = (HeapType)1,
+                    CPUPageProperty = CpuPageProperty.Unknown,
+                    MemoryPoolPreference = MemoryPool.Unknown,
+                    CreationNodeMask = 1,
+                    VisibleNodeMask = 1
+                };
+
+                var hr = device.CreateCommittedResource(
+                    &defaultHeapProps,
+                    HeapFlags.None,
+                    &texDesc,
+                    (ResourceStates)0x400,
+                    null,
+                    out textureResource);
+                if (hr < 0)
+                    Marshal.ThrowExceptionForHR(hr);
+
+                var uploadBuffer = CreateUploadBuffer(uploadSize);
+
+                var rawUpload = (ID3D12Resource*)uploadBuffer.Handle;
+                void* mapped = null;
+                hr = rawUpload->Map(0, null, &mapped);
+                if (hr < 0)
+                    Marshal.ThrowExceptionForHR(hr);
+
+                byte* srcBase = (byte*)bmpData.Scan0;
+                byte* dstBase = (byte*)mapped;
+                for (int row = 0; row < texHeight; row++)
+                {
+                    Buffer.MemoryCopy(
+                        srcBase + row * srcStride,
+                        dstBase + row * alignedRowPitch,
+                        rowBytes,
+                        rowBytes);
+                }
+
+                rawUpload->Unmap(0, null);
+
+                commandAllocators[0].Reset();
+                commandList.Reset(commandAllocators[0], (ID3D12PipelineState*)null);
+
+                var srcLocation = new TextureCopyLocation
+                {
+                    PResource = (ID3D12Resource*)uploadBuffer.Handle,
+                    Type = (TextureCopyType)1
+                };
+                srcLocation.PlacedFootprint.Offset = 0;
+                srcLocation.PlacedFootprint.Footprint.Format = (Format)87;
+                srcLocation.PlacedFootprint.Footprint.Width = (uint)texWidth;
+                srcLocation.PlacedFootprint.Footprint.Height = (uint)texHeight;
+                srcLocation.PlacedFootprint.Footprint.Depth = 1;
+                srcLocation.PlacedFootprint.Footprint.RowPitch = (uint)alignedRowPitch;
+
+                var dstLocation = new TextureCopyLocation
+                {
+                    PResource = (ID3D12Resource*)textureResource.Handle,
+                    Type = (TextureCopyType)0
+                };
+                dstLocation.SubresourceIndex = 0;
+
+                commandList.CopyTextureRegion(&dstLocation, 0, 0, 0, &srcLocation, (Box*)null);
+
+                var barrier = new ResourceBarrier
+                {
+                    Type = ResourceBarrierType.Transition,
+                    Flags = ResourceBarrierFlags.None,
+                    Transition = new ResourceTransitionBarrier
+                    {
+                        PResource = (ID3D12Resource*)textureResource.Handle,
+                        Subresource = D3D12.ResourceBarrierAllSubresources,
+                        StateBefore = (ResourceStates)0x400,
+                        StateAfter = (ResourceStates)0x80
+                    }
+                };
+
+                commandList.ResourceBarrier(1, &barrier);
+                commandList.Close();
+
+                ID3D12CommandList* list = (ID3D12CommandList*)commandList.Handle;
+                commandQueue.ExecuteCommandLists(1, &list);
+
+                WaitForGpu();
+
+                uploadBuffer.Dispose();
+            }
+            finally
+            {
+                bitmap.UnlockBits(bmpData);
+            }
+
+            var srvHeapDesc = new DescriptorHeapDesc
+            {
+                Type = (DescriptorHeapType)0,
+                NumDescriptors = 1,
+                Flags = (DescriptorHeapFlags)1,
+                NodeMask = 0
+            };
+
+            var srvHr = device.CreateDescriptorHeap(&srvHeapDesc, out srvHeap);
+            if (srvHr < 0)
+                Marshal.ThrowExceptionForHR(srvHr);
+
+            var srvDesc = new ShaderResourceViewDesc
+            {
+                Format = (Format)87,
+                ViewDimension = (SrvDimension)4,
+                Shader4ComponentMapping = 5768
+            };
+            srvDesc.Texture2D.MipLevels = 1;
+
+            var cpuHandle = srvHeap.GetCPUDescriptorHandleForHeapStart();
+            device.CreateShaderResourceView(textureResource, &srvDesc, cpuHandle);
+            Log("Texture SRV created successfully.");
+        }
+        catch (Exception ex)
+        {
+            LastError = "CreateTexture failed: " + ex.Message;
+            throw;
+        }
+    }
+
+    private void CreateCube()
+    {
+        try
+        {
+            const float hw = 0.5f;
+
+            Vertex[] vertices = new Vertex[24];
+            int vi = 0;
+
+            // Front (+Z) normal (0,0,1)
+            vertices[vi++] = new Vertex(-hw, -hw,  hw, 0.2f, 0.4f, 1.0f, 0f, 1f, 0f, 0f, 1f);
+            vertices[vi++] = new Vertex( hw, -hw,  hw, 0.2f, 0.4f, 1.0f, 1f, 1f, 0f, 0f, 1f);
+            vertices[vi++] = new Vertex( hw,  hw,  hw, 0.2f, 0.4f, 1.0f, 1f, 0f, 0f, 0f, 1f);
+            vertices[vi++] = new Vertex(-hw,  hw,  hw, 0.2f, 0.4f, 1.0f, 0f, 0f, 0f, 0f, 1f);
+
+            // Back (-Z) normal (0,0,-1)
+            vertices[vi++] = new Vertex( hw, -hw, -hw, 1.0f, 0.9f, 0.2f, 0f, 1f, 0f, 0f, -1f);
+            vertices[vi++] = new Vertex(-hw, -hw, -hw, 1.0f, 0.9f, 0.2f, 1f, 1f, 0f, 0f, -1f);
+            vertices[vi++] = new Vertex(-hw,  hw, -hw, 1.0f, 0.9f, 0.2f, 1f, 0f, 0f, 0f, -1f);
+            vertices[vi++] = new Vertex( hw,  hw, -hw, 1.0f, 0.9f, 0.2f, 0f, 0f, 0f, 0f, -1f);
+
+            // Left (-X) normal (-1,0,0)
+            vertices[vi++] = new Vertex(-hw, -hw, -hw, 0.2f, 1.0f, 0.9f, 0f, 1f, -1f, 0f, 0f);
+            vertices[vi++] = new Vertex(-hw, -hw,  hw, 0.2f, 1.0f, 0.9f, 1f, 1f, -1f, 0f, 0f);
+            vertices[vi++] = new Vertex(-hw,  hw,  hw, 0.2f, 1.0f, 0.9f, 1f, 0f, -1f, 0f, 0f);
+            vertices[vi++] = new Vertex(-hw,  hw, -hw, 0.2f, 1.0f, 0.9f, 0f, 0f, -1f, 0f, 0f);
+
+            // Right (+X) normal (1,0,0)
+            vertices[vi++] = new Vertex( hw, -hw,  hw, 1.0f, 0.2f, 0.2f, 0f, 1f, 1f, 0f, 0f);
+            vertices[vi++] = new Vertex( hw, -hw, -hw, 1.0f, 0.2f, 0.2f, 1f, 1f, 1f, 0f, 0f);
+            vertices[vi++] = new Vertex( hw,  hw, -hw, 1.0f, 0.2f, 0.2f, 1f, 0f, 1f, 0f, 0f);
+            vertices[vi++] = new Vertex( hw,  hw,  hw, 1.0f, 0.2f, 0.2f, 0f, 0f, 1f, 0f, 0f);
+
+            // Top (+Y) normal (0,1,0)
+            vertices[vi++] = new Vertex(-hw,  hw,  hw, 0.2f, 1.0f, 0.2f, 0f, 1f, 0f, 1f, 0f);
+            vertices[vi++] = new Vertex( hw,  hw,  hw, 0.2f, 1.0f, 0.2f, 1f, 1f, 0f, 1f, 0f);
+            vertices[vi++] = new Vertex( hw,  hw, -hw, 0.2f, 1.0f, 0.2f, 1f, 0f, 0f, 1f, 0f);
+            vertices[vi++] = new Vertex(-hw,  hw, -hw, 0.2f, 1.0f, 0.2f, 0f, 0f, 0f, 1f, 0f);
+
+            // Bottom (-Y) normal (0,-1,0)
+            vertices[vi++] = new Vertex(-hw, -hw, -hw, 0.9f, 0.2f, 1.0f, 0f, 1f, 0f, -1f, 0f);
+            vertices[vi++] = new Vertex( hw, -hw, -hw, 0.9f, 0.2f, 1.0f, 1f, 1f, 0f, -1f, 0f);
+            vertices[vi++] = new Vertex( hw, -hw,  hw, 0.9f, 0.2f, 1.0f, 1f, 0f, 0f, -1f, 0f);
+            vertices[vi++] = new Vertex(-hw, -hw,  hw, 0.9f, 0.2f, 1.0f, 0f, 0f, 0f, -1f, 0f);
+
+            vertexCount = (uint)vertices.Length;
+
+            ushort[] indices = new ushort[36];
+            int ii = 0;
+            for (int face = 0; face < 6; face++)
+            {
+                ushort b = (ushort)(face * 4);
+                indices[ii++] = (ushort)(b + 0);
+                indices[ii++] = (ushort)(b + 1);
+                indices[ii++] = (ushort)(b + 2);
+                indices[ii++] = (ushort)(b + 0);
+                indices[ii++] = (ushort)(b + 2);
+                indices[ii++] = (ushort)(b + 3);
+            }
+            indexCount = (uint)indices.Length;
+
+            ulong vbSize = (ulong)(sizeof(Vertex) * vertices.Length);
+            vertexBuffer = CreateUploadBuffer(vbSize);
+
+            var rawVb = (ID3D12Resource*)vertexBuffer.Handle;
+            void* mappedVb = null;
+            var hr = rawVb->Map(0, null, &mappedVb);
+            if (hr < 0)
+                Marshal.ThrowExceptionForHR(hr);
+            fixed (Vertex* p = vertices)
+            {
+                Buffer.MemoryCopy(p, mappedVb, vbSize, vbSize);
+            }
+            rawVb->Unmap(0, null);
+
+            ulong ibSize = (ulong)(sizeof(ushort) * indices.Length);
+            indexBuffer = CreateUploadBuffer(ibSize);
+
+            var rawIb = (ID3D12Resource*)indexBuffer.Handle;
+            void* mappedIb = null;
+            hr = rawIb->Map(0, null, &mappedIb);
+            if (hr < 0)
+                Marshal.ThrowExceptionForHR(hr);
+            fixed (ushort* p = indices)
+            {
+                Buffer.MemoryCopy(p, mappedIb, ibSize, ibSize);
+            }
+            rawIb->Unmap(0, null);
+        }
+        catch (Exception ex)
+        {
+            LastError = "CreateCube failed: " + ex.Message;
+            throw;
+        }
+    }
+
+    private ComPtr<ID3D12Resource> CreateUploadBuffer(ulong bufferSize)
+    {
+        var desc = new ResourceDesc
+        {
+            Dimension = ResourceDimension.Buffer,
+            Alignment = 0,
+            Width = bufferSize,
+            Height = 1,
+            DepthOrArraySize = 1,
+            MipLevels = 1,
+            Format = Format.FormatUnknown,
+            SampleDesc = new SampleDesc(1, 0),
+            Layout = (TextureLayout)1,
+            Flags = ResourceFlags.None
+        };
+
+        var heap = new HeapProperties
+        {
+            Type = HeapType.Upload,
+            CPUPageProperty = CpuPageProperty.Unknown,
+            MemoryPoolPreference = MemoryPool.Unknown,
+            CreationNodeMask = 1,
+            VisibleNodeMask = 1
+        };
+
+        var hr = device.CreateCommittedResource(
+            &heap,
+            HeapFlags.None,
+            &desc,
+            ResourceStates.GenericRead,
+            null,
+            out ComPtr<ID3D12Resource> resource);
+
+        if (hr < 0)
+            Marshal.ThrowExceptionForHR(hr);
+
+        return resource;
+    }
+
+    private void CreateRootSignature()
+    {
+        try
+        {
+            // Root parameter 0: constants (MVP 16 + lightDir 4 = 20 floats)
+            // lightDir.w is used as lighting toggle flag.
+            var constParam = new RootParameter
+            {
+                ParameterType = (RootParameterType)1,
+                Constants = new RootConstants
+                {
+                    ShaderRegister = 0,
+                    RegisterSpace = 0,
+                    Num32BitValues = 20
+                },
+                ShaderVisibility = (ShaderVisibility)0
+            };
+
+            var srvRange = new DescriptorRange
+            {
+                RangeType = (DescriptorRangeType)0,
+                NumDescriptors = 1,
+                BaseShaderRegister = 0,
+                RegisterSpace = 0,
+                OffsetInDescriptorsFromTableStart = 0
+            };
+
+            var srvParam = new RootParameter
+            {
+                ParameterType = (RootParameterType)0,
+                ShaderVisibility = (ShaderVisibility)5
+            };
+            srvParam.DescriptorTable.NumDescriptorRanges = 1;
+            srvParam.DescriptorTable.PDescriptorRanges = &srvRange;
+
+            RootParameter* rootParams = stackalloc RootParameter[2];
+            rootParams[0] = constParam;
+            rootParams[1] = srvParam;
+
+            var sampler = new StaticSamplerDesc
+            {
+                Filter = (Filter)0x15,
+                AddressU = (TextureAddressMode)1,
+                AddressV = (TextureAddressMode)1,
+                AddressW = (TextureAddressMode)1,
+                MipLODBias = 0,
+                MaxAnisotropy = 1,
+                ComparisonFunc = (ComparisonFunc)8,
+                BorderColor = (StaticBorderColor)0,
+                MinLOD = 0,
+                MaxLOD = float.MaxValue,
+                ShaderRegister = 0,
+                RegisterSpace = 0,
+                ShaderVisibility = (ShaderVisibility)5
+            };
+
+            var desc = new RootSignatureDesc
+            {
+                NumParameters = 2,
+                PParameters = rootParams,
+                NumStaticSamplers = 1,
+                PStaticSamplers = &sampler,
+                Flags = (RootSignatureFlags)1
+            };
+
+            ComPtr<ID3D10Blob> blob = default;
+            ComPtr<ID3D10Blob> errorBlob = default;
+
+            var hr = d3d12.SerializeRootSignature(ref desc, D3DRootSignatureVersion.Version1, ref blob, ref errorBlob);
+
+            if (hr < 0)
+            {
+                string message = "SerializeRootSignature failed.";
+                if (errorBlob.Handle != null)
+                {
+                    void* p = errorBlob.GetBufferPointer();
+                    nuint size = errorBlob.GetBufferSize();
+                    message += Environment.NewLine + Marshal.PtrToStringAnsi((IntPtr)p, (int)size);
+                    errorBlob.Dispose();
+                }
+                throw new InvalidOperationException(message);
+            }
+
+            try
+            {
+                void* data = blob.GetBufferPointer();
+                nuint size = blob.GetBufferSize();
+
+                hr = device.CreateRootSignature(0, data, size, out rootSignature);
+                if (hr < 0)
+                    Marshal.ThrowExceptionForHR(hr);
+            }
+            finally
+            {
+                blob.Dispose();
+            }
+        }
+        catch (Exception ex)
+        {
+            LastError = "CreateRootSignature failed: " + ex.Message;
+            throw;
+        }
+    }
+
+    public void SetCamera(
+        float newYaw, float newPitch, float newDistance,
+        float newTargetX, float newTargetY, float newTargetZ)
+    {
+        yaw = newYaw;
+        pitch = newPitch;
+        distance = newDistance;
+        targetX = newTargetX;
+        targetY = newTargetY;
+        targetZ = newTargetZ;
+    }
+
+    public void SetPipeline(byte[] vsBytecode, byte[] psBytecode)
+    {
+        try
+        {
+            var inputElements = new InputElementDesc[]
+            {
+                new InputElementDesc
+                {
+                    SemanticName = (byte*)Marshal.StringToCoTaskMemAnsi("POSITION"),
+                    SemanticIndex = 0,
+                    Format = Format.FormatR32G32B32Float,
+                    InputSlot = 0,
+                    AlignedByteOffset = 0,
+                    InputSlotClass = InputClassification.PerVertexData,
+                    InstanceDataStepRate = 0
+                },
+                new InputElementDesc
+                {
+                    SemanticName = (byte*)Marshal.StringToCoTaskMemAnsi("COLOR"),
+                    SemanticIndex = 0,
+                    Format = Format.FormatR32G32B32Float,
+                    InputSlot = 0,
+                    AlignedByteOffset = 12,
+                    InputSlotClass = InputClassification.PerVertexData,
+                    InstanceDataStepRate = 0
+                },
+                new InputElementDesc
+                {
+                    SemanticName = (byte*)Marshal.StringToCoTaskMemAnsi("TEXCOORD"),
+                    SemanticIndex = 0,
+                    Format = (Format)16,
+                    InputSlot = 0,
+                    AlignedByteOffset = 24,
+                    InputSlotClass = InputClassification.PerVertexData,
+                    InstanceDataStepRate = 0
+                },
+                new InputElementDesc
+                {
+                    SemanticName = (byte*)Marshal.StringToCoTaskMemAnsi("NORMAL"),
+                    SemanticIndex = 0,
+                    Format = Format.FormatR32G32B32Float,
+                    InputSlot = 0,
+                    AlignedByteOffset = 32,
+                    InputSlotClass = InputClassification.PerVertexData,
+                    InstanceDataStepRate = 0
+                }
+            };
+
+            try
+            {
+                fixed (InputElementDesc* pInput = inputElements)
+                fixed (byte* pVS = vsBytecode)
+                fixed (byte* pPS = psBytecode)
+                {
+                    var inputLayout = new InputLayoutDesc
+                    {
+                        PInputElementDescs = pInput,
+                        NumElements = 4
+                    };
+
+                    var rasterizer = new RasterizerDesc
+                    {
+                        FillMode = FillMode.Solid,
+                        CullMode = CullMode.None,
+                        FrontCounterClockwise = false,
+                        DepthBias = 0,
+                        DepthBiasClamp = 0,
+                        SlopeScaledDepthBias = 0,
+                        DepthClipEnable = true,
+                        MultisampleEnable = false,
+                        AntialiasedLineEnable = false,
+                        ForcedSampleCount = 0,
+                        ConservativeRaster = ConservativeRasterizationMode.Off
+                    };
+
+                    var blend = new BlendDesc
+                    {
+                        AlphaToCoverageEnable = false,
+                        IndependentBlendEnable = false
+                    };
+
+                    for (int i = 0; i < 8; i++)
+                    {
+                        blend.RenderTarget[i] = new RenderTargetBlendDesc
+                        {
+                            BlendEnable = false,
+                            LogicOpEnable = false,
+                            SrcBlend = Blend.One,
+                            DestBlend = Blend.Zero,
+                            BlendOp = BlendOp.Add,
+                            SrcBlendAlpha = Blend.One,
+                            DestBlendAlpha = Blend.Zero,
+                            BlendOpAlpha = BlendOp.Add,
+                            LogicOp = LogicOp.Noop,
+                            RenderTargetWriteMask = (byte)ColorWriteEnable.All
+                        };
+                    }
+
+                    var depthStencil = new DepthStencilDesc
+                    {
+                        DepthEnable = true,
+                        DepthWriteMask = (DepthWriteMask)1,
+                        DepthFunc = (ComparisonFunc)2,
+                        StencilEnable = false
+                    };
+
+                    var pso = new GraphicsPipelineStateDesc
+                    {
+                        PRootSignature = rootSignature,
+                        VS = new ShaderBytecode
+                        {
+                            PShaderBytecode = pVS,
+                            BytecodeLength = (nuint)vsBytecode.Length
+                        },
+                        PS = new ShaderBytecode
+                        {
+                            PShaderBytecode = pPS,
+                            BytecodeLength = (nuint)psBytecode.Length
+                        },
+                        BlendState = blend,
+                        SampleMask = uint.MaxValue,
+                        RasterizerState = rasterizer,
+                        DepthStencilState = depthStencil,
+                        InputLayout = inputLayout,
+                        PrimitiveTopologyType = PrimitiveTopologyType.Triangle,
+                        NumRenderTargets = 1,
+                        SampleDesc = new SampleDesc(1, 0),
+                        DSVFormat = (Format)40
+                    };
+                    pso.RTVFormats[0] = Format.FormatR8G8B8A8Unorm;
+
+                    var hr = device.CreateGraphicsPipelineState(&pso, out pipelineState);
+                    if (hr < 0)
+                        Marshal.ThrowExceptionForHR(hr);
+                }
+            }
+            finally
+            {
+                Marshal.FreeCoTaskMem((IntPtr)inputElements[0].SemanticName);
+                Marshal.FreeCoTaskMem((IntPtr)inputElements[1].SemanticName);
+                Marshal.FreeCoTaskMem((IntPtr)inputElements[2].SemanticName);
+                Marshal.FreeCoTaskMem((IntPtr)inputElements[3].SemanticName);
+            }
+        }
+        catch (Exception ex)
+        {
+            LastError = "SetPipeline failed: " + ex.Message;
+            throw;
+        }
+    }
+
+    private void CreateCommandObjects()
+    {
+        try
+        {
+            for (int i = 0; i < commandAllocators.Length; i++)
+            {
+                var hr = device.CreateCommandAllocator(CommandListType.Direct, out commandAllocators[i]);
+                if (hr < 0)
+                    Marshal.ThrowExceptionForHR(hr);
+            }
+
+            var hr2 = device.CreateCommandList(0, CommandListType.Direct, commandAllocators[0], pipelineState, out commandList);
+            if (hr2 < 0)
+                Marshal.ThrowExceptionForHR(hr2);
+            commandList.Close();
+        }
+        catch (Exception ex)
+        {
+            LastError = "CreateCommandObjects failed: " + ex.Message;
+            throw;
+        }
+    }
+
+    private void CreateFence()
+    {
+        try
+        {
+            var hr = device.CreateFence(0, FenceFlags.None, out fence);
+            if (hr < 0)
+                Marshal.ThrowExceptionForHR(hr);
+            fenceValue = 0;
+
+            fenceEvent = CreateEvent(IntPtr.Zero, false, false, null);
+            if (fenceEvent == IntPtr.Zero)
+                throw new System.ComponentModel.Win32Exception();
+        }
+        catch (Exception ex)
+        {
+            LastError = "CreateFence failed: " + ex.Message;
+            throw;
+        }
+    }
+
+    private void WaitForGpu()
+    {
+        try
+        {
+            fenceValue++;
+            var hr = commandQueue.Signal(fence, fenceValue);
+            if (hr < 0)
+                Marshal.ThrowExceptionForHR(hr);
+
+            if (fence.GetCompletedValue() < fenceValue)
+            {
+                var fence1 = new ComPtr<ID3D12Fence1>((ID3D12Fence1*)fence.Handle);
+                hr = fence1.SetEventOnCompletion(fenceValue, (void*)fenceEvent);
+                if (hr < 0)
+                    Marshal.ThrowExceptionForHR(hr);
+                WaitForSingleObject(fenceEvent, 0xFFFFFFFF);
+            }
+        }
+        catch (Exception ex)
+        {
+            LastError = "WaitForGpu failed: " + ex.Message;
+            throw;
+        }
+    }
+
+    private void WaitForFrame(int index)
+    {
+        try
+        {
+            ulong target = frameFenceValues[index];
+            if (target == 0) return;
+
+            if (fence.GetCompletedValue() < target)
+            {
+                var fence1 = new ComPtr<ID3D12Fence1>((ID3D12Fence1*)fence.Handle);
+                var hr = fence1.SetEventOnCompletion(target, (void*)fenceEvent);
+                if (hr < 0)
+                    Marshal.ThrowExceptionForHR(hr);
+                WaitForSingleObject(fenceEvent, 0xFFFFFFFF);
+            }
+        }
+        catch (Exception ex)
+        {
+            LastError = "WaitForFrame failed: " + ex.Message;
+            throw;
+        }
+    }
+
+    private static void Multiply4X4(float* a, float* b, float* result)
+    {
+        for (int row = 0; row < 4; row++)
+        {
+            for (int col = 0; col < 4; col++)
+            {
+                float sum = 0f;
+                for (int k = 0; k < 4; k++)
+                {
+                    sum += a[row * 4 + k] * b[k * 4 + col];
+                }
+                result[row * 4 + col] = sum;
+            }
+        }
+    }
+
+    public void Render()
+    {
+        try
+        {
+            if (swapChain.Handle == null ||
+                renderTargets0.Handle == null || renderTargets1.Handle == null ||
+                depthStencilBuffer.Handle == null)
+            {
+                return;
+            }
+
+            int index = (int)swapChain.GetCurrentBackBufferIndex();
+
+            ID3D12Resource* target = index == 0 ? renderTargets0 : renderTargets1;
+            var rtv = rtvHeap.GetCPUDescriptorHandleForHeapStart();
+            rtv.Ptr += (nuint)index * rtvIncrement;
+
+            WaitForFrame(index);
+
+            commandAllocators[index].Reset();
+            commandList.Reset(commandAllocators[index], pipelineState);
+
+            var viewport = new Viewport
+            {
+                TopLeftX = 0,
+                TopLeftY = 0,
+                Width = width,
+                Height = height,
+                MinDepth = 0.0f,
+                MaxDepth = 1.0f
+            };
+            commandList.RSSetViewports(1, &viewport);
+
+            var scissorRect = new Box2D<int>(0, 0, width, height);
+            commandList.RSSetScissorRects(1, &scissorRect);
+
+            var barrier = new ResourceBarrier
+            {
+                Type = ResourceBarrierType.Transition,
+                Flags = ResourceBarrierFlags.None,
+                Transition = new ResourceTransitionBarrier
+                {
+                    PResource = target,
+                    Subresource = D3D12.ResourceBarrierAllSubresources,
+                    StateBefore = ResourceStates.Present,
+                    StateAfter = ResourceStates.RenderTarget
+                }
+            };
+
+            commandList.ResourceBarrier(1, &barrier);
+
+            float* clear = stackalloc float[4];
+            clear[0] = 0.035f;
+            clear[1] = 0.045f;
+            clear[2] = 0.075f;
+            clear[3] = 1.0f;
+
+            CpuDescriptorHandle rtvHandle = rtv;
+            CpuDescriptorHandle dsvHandle = dsvHeap.GetCPUDescriptorHandleForHeapStart();
+            commandList.OMSetRenderTargets(1, &rtvHandle, false, &dsvHandle);
+
+            var rawCommandList = (ID3D12GraphicsCommandList*)commandList.Handle;
+            rawCommandList->ClearRenderTargetView(rtv, clear, 0, null);
+            rawCommandList->ClearDepthStencilView(dsvHandle, (ClearFlags)0x1, 1.0f, 0, 0, null);
+
+            commandList.SetGraphicsRootSignature(rootSignature);
+
+            ID3D12DescriptorHeap* srvHeapPtr = (ID3D12DescriptorHeap*)srvHeap.Handle;
+            commandList.SetDescriptorHeaps(1, &srvHeapPtr);
+            commandList.SetGraphicsRootDescriptorTable(1, srvHeap.GetGPUDescriptorHandleForHeapStart());
+
+            // --- Orbit camera: eye orbits around 'target' at 'distance' ---
+            float cosYaw = MathF.Cos(yaw), sinYaw = MathF.Sin(yaw);
+            float cosPitch = MathF.Cos(pitch), sinPitch = MathF.Sin(pitch);
+
+            float fx = -sinYaw * cosPitch;
+            float fy = -sinPitch;
+            float fz = cosYaw * cosPitch;
+
+            float eyeX = targetX - fx * distance;
+            float eyeY = targetY - fy * distance;
+            float eyeZ = targetZ - fz * distance;
+
+            float rx = fz;
+            float ry = 0f;
+            float rz = -fx;
+            float rlen = MathF.Sqrt(rx * rx + ry * ry + rz * rz);
+            if (rlen > 0.0001f) { rx /= rlen; ry /= rlen; rz /= rlen; }
+
+            float ux = fy * rz - fz * ry;
+            float uy = fz * rx - fx * rz;
+            float uz = fx * ry - fy * rx;
+
+            float* view = stackalloc float[16];
+            view[0] = rx; view[1] = ry; view[2] = rz; view[3] = -(rx * eyeX + ry * eyeY + rz * eyeZ);
+            view[4] = ux; view[5] = uy; view[6] = uz; view[7] = -(ux * eyeX + uy * eyeY + uz * eyeZ);
+            view[8] = fx; view[9] = fy; view[10] = fz; view[11] = -(fx * eyeX + fy * eyeY + fz * eyeZ);
+            view[12] = 0f; view[13] = 0f; view[14] = 0f; view[15] = 1f;
+
+            // --- Perspective projection ---
+            float aspect = height != 0 ? (float)width / height : 1f;
+            float fovY = MathF.PI / 3f;
+            float nearZ = 0.1f;
+            float farZ = 100f;
+            float yScale = 1f / MathF.Tan(fovY / 2f);
+            float xScale = yScale / aspect;
+
+            float* proj = stackalloc float[16];
+            for (int i = 0; i < 16; i++) proj[i] = 0f;
+            proj[0] = xScale;
+            proj[5] = yScale;
+            proj[10] = farZ / (farZ - nearZ);
+            proj[11] = -nearZ * farZ / (farZ - nearZ);
+            proj[14] = 1f;
+
+            float* mvp = stackalloc float[16];
+            Multiply4X4(proj, view, mvp);
+
+            // --- Compute camera-relative light direction (upper-left) ---
+            float lx = -rx + ux;
+            float ly = -ry + uy;
+            float lz = -rz + uz;
+            float len = MathF.Sqrt(lx*lx + ly*ly + lz*lz);
+            if (len > 0.0001f) { lx /= len; ly /= len; lz /= len; }
+
+            // Build constant buffer: 16 MVP + 4 lightDir
+            // lightDir.w = useLighting ? 1 : 0
+            float* constants = stackalloc float[20];
+            for (int i = 0; i < 16; i++) constants[i] = mvp[i];
+
+            constants[16] = lx;
+            constants[17] = ly;
+            constants[18] = lz;
+            constants[19] = _useLighting ? 1.0f : 0.0f;
+
+            commandList.SetGraphicsRoot32BitConstants(0, 20, constants, 0);
+
+            commandList.IASetPrimitiveTopology((D3DPrimitiveTopology)4);
+
+            var vbv = new VertexBufferView
+            {
+                BufferLocation = vertexBuffer.GetGPUVirtualAddress(),
+                SizeInBytes = (uint)(sizeof(Vertex) * vertexCount),
+                StrideInBytes = (uint)sizeof(Vertex)
+            };
+
+            var ibv = new IndexBufferView
+            {
+                BufferLocation = indexBuffer.GetGPUVirtualAddress(),
+                SizeInBytes = (uint)(sizeof(ushort) * indexCount),
+                Format = (Format)57
+            };
+
+            commandList.IASetVertexBuffers(0, 1, &vbv);
+            commandList.IASetIndexBuffer(&ibv);
+            commandList.DrawIndexedInstanced(indexCount, 1, 0, 0, 0);
+
+            barrier.Transition.StateBefore = ResourceStates.RenderTarget;
+            barrier.Transition.StateAfter = ResourceStates.Present;
+            commandList.ResourceBarrier(1, &barrier);
+
+            commandList.Close();
+
+            ID3D12CommandList* list = (ID3D12CommandList*)commandList.Handle;
+            commandQueue.ExecuteCommandLists(1, &list);
+            swapChain.Present(0, 0);
+
+            fenceValue++;
+            var signalHr = commandQueue.Signal(fence, fenceValue);
+            if (signalHr < 0)
+                Marshal.ThrowExceptionForHR(signalHr);
+            frameFenceValues[index] = fenceValue;
+
+            double elapsedSeconds = fpsStopwatch.Elapsed.TotalSeconds;
+            fpsStopwatch.Restart();
+            fpsAccumulatedSeconds += elapsedSeconds;
+            fpsFrameCount++;
+
+            if (fpsAccumulatedSeconds >= 0.25)
+            {
+                CurrentFps = (float)(fpsFrameCount / fpsAccumulatedSeconds);
+                fpsFrameCount = 0;
+                fpsAccumulatedSeconds = 0;
+            }
+        }
+        catch (Exception ex)
+        {
+            LastError = "Render failed: " + ex.Message;
+            throw;
+        }
+    }
+
+    public void Resize(int w, int h)
+    {
+        try
+        {
+            if (w <= 0 || h <= 0) return;
+            if (swapChain.Handle == null) return;
+            if (w == width && h == height) return;
+
+            WaitForGpu();
+
+            renderTargets0.Dispose();
+            renderTargets0 = default;
+            renderTargets1.Dispose();
+            renderTargets1 = default;
+            depthStencilBuffer.Dispose();
+            depthStencilBuffer = default;
+
+            swapChain.Dispose();
+            swapChain = default;
+            factory.Dispose();
+            factory = default;
+
+            width = w;
+            height = h;
+
+            CreateSwapChain(windowHandle);
+            CreateRenderTargets();
+            CreateDepthResource();
+        }
+        catch (Exception ex)
+        {
+            LastError = "Resize failed: " + ex.Message;
+            throw;
+        }
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (fenceEvent != IntPtr.Zero)
+            {
+                WaitForGpu();
+                CloseHandle(fenceEvent);
+                fenceEvent = IntPtr.Zero;
+            }
+
+            fence.Dispose();
+            commandList.Dispose();
+            commandAllocators[0].Dispose();
+            commandAllocators[1].Dispose();
+            pipelineState.Dispose();
+            rootSignature.Dispose();
+            vertexBuffer.Dispose();
+            indexBuffer.Dispose();
+            textureResource.Dispose();
+            srvHeap.Dispose();
+            renderTargets0.Dispose();
+            renderTargets1.Dispose();
+            rtvHeap.Dispose();
+            depthStencilBuffer.Dispose();
+            dsvHeap.Dispose();
+            swapChain.Dispose();
+            factory.Dispose();
+            commandQueue.Dispose();
+            device.Dispose();
+
+            dxgi?.Dispose();
+            d3d12?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            LastError = "Dispose failed: " + ex.Message;
+        }
+    }
+}
+'@
+
+# ============================================================
+# Compile bridge
+# ============================================================
+
+Write-Host "Compiling D3D12 bridge..." -ForegroundColor Cyan
+
+$tree = [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText(
+    $bridgeSource
+)
+
+$options =
+    [Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions]::new(
+        [Microsoft.CodeAnalysis.OutputKind]::DynamicallyLinkedLibrary
+    )
+
+$options = $options.WithAllowUnsafe($true)
+
+$compilation =
+    [Microsoft.CodeAnalysis.CSharp.CSharpCompilation]::Create(
+        'SilkD3D12TriangleBridge' + [System.Random]::new().Next(),
+        [Microsoft.CodeAnalysis.SyntaxTree[]]@($tree),
+        $references,
+        $options
+    )
+
+$stream = [System.IO.MemoryStream]::new()
+
+$result = $compilation.Emit($stream)
+
+if (-not $result.Success) {
+    $builder = [System.Text.StringBuilder]::new()
+
+    foreach ($diagnostic in $result.Diagnostics) {
+        if (
+            $diagnostic.Severity -eq
+            [Microsoft.CodeAnalysis.DiagnosticSeverity]::Error
+        ) {
+            $builder.AppendLine(
+                $diagnostic.ToString()
+            ) | Out-Null
+        }
+    }
+
+    throw (
+        "C# D3D12 bridge compilation failed:`n" +
+        $builder.ToString()
+    )
+}
+
+$stream.Position = 0
+
+$bridgeAssembly =
+    [System.Runtime.Loader.AssemblyLoadContext]::Default.LoadFromStream(
+        $stream
+    )
+
+$rendererType = $bridgeAssembly.GetType(
+    'TriangleRenderer'
+)
+
+if ($null -eq $rendererType) {
+    throw 'TriangleRenderer was not found.'
+}
+
+Write-Host "Bridge compiled successfully!" -ForegroundColor Green
+
+# ============================================================
+# Shader compiler
+# ============================================================
+
+$shaderSource = @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class ShaderCompiler
+{
+    [DllImport(
+        "d3dcompiler_47.dll",
+        CallingConvention = CallingConvention.StdCall)]
+    private static extern int D3DCompile(
+        string source,
+        UIntPtr sourceLength,
+        string sourceName,
+        IntPtr defines,
+        IntPtr include,
+        string entryPoint,
+        string target,
+        uint flags1,
+        uint flags2,
+        out IntPtr code,
+        out IntPtr error);
+
+    public static byte[] Compile(
+        string source,
+        string entry,
+        string target)
+    {
+        IntPtr code;
+        IntPtr error;
+
+        int hr = D3DCompile(
+            source,
+            (UIntPtr)System.Text.Encoding.UTF8.GetByteCount(source),
+            "triangle.hlsl",
+            IntPtr.Zero,
+            IntPtr.Zero,
+            entry,
+            target,
+            0,
+            0,
+            out code,
+            out error);
+
+        if (hr < 0)
+        {
+            string message =
+                "D3DCompile failed: 0x" +
+                hr.ToString("X8");
+
+            if (error != IntPtr.Zero)
+            {
+                IntPtr vtable = Marshal.ReadIntPtr(error);
+
+                IntPtr getPointer =
+                    Marshal.ReadIntPtr(
+                        vtable,
+                        IntPtr.Size * 3);
+
+                IntPtr getSize =
+                    Marshal.ReadIntPtr(
+                        vtable,
+                        IntPtr.Size * 4);
+
+                var pointerDelegate =
+                    Marshal.GetDelegateForFunctionPointer<
+                        GetPointerDelegate>(getPointer);
+
+                var sizeDelegate =
+                    Marshal.GetDelegateForFunctionPointer<
+                        GetSizeDelegate>(getSize);
+
+                IntPtr pointer =
+                    pointerDelegate(error);
+
+                UIntPtr size =
+                    sizeDelegate(error);
+
+                if (pointer != IntPtr.Zero)
+                {
+                    message +=
+                        Environment.NewLine +
+                        Marshal.PtrToStringAnsi(
+                            pointer,
+                            checked((int)size));
+                }
+
+                Marshal.Release(error);
+            }
+
+            throw new InvalidOperationException(message);
+        }
+
+        try
+        {
+            IntPtr vtable = Marshal.ReadIntPtr(code);
+
+            IntPtr getPointer =
+                Marshal.ReadIntPtr(
+                    vtable,
+                    IntPtr.Size * 3);
+
+            IntPtr getSize =
+                Marshal.ReadIntPtr(
+                    vtable,
+                    IntPtr.Size * 4);
+
+            var pointerDelegate =
+                Marshal.GetDelegateForFunctionPointer<
+                    GetPointerDelegate>(getPointer);
+
+            var sizeDelegate =
+                Marshal.GetDelegateForFunctionPointer<
+                    GetSizeDelegate>(getSize);
+
+            IntPtr pointer =
+                pointerDelegate(code);
+
+            UIntPtr size =
+                sizeDelegate(code);
+
+            byte[] bytes = new byte[
+                checked((int)size)
+            ];
+
+            Marshal.Copy(
+                pointer,
+                bytes,
+                0,
+                bytes.Length);
+
+            return bytes;
+        }
+        finally
+        {
+            Marshal.Release(code);
+        }
+    }
+
+    [UnmanagedFunctionPointer(
+        CallingConvention.StdCall)]
+    private delegate IntPtr GetPointerDelegate(
+        IntPtr self);
+
+    [UnmanagedFunctionPointer(
+        CallingConvention.StdCall)]
+    private delegate UIntPtr GetSizeDelegate(
+        IntPtr self);
+}
+'@
+
+$shaderTree =
+    [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText(
+        $shaderSource
+    )
+
+$shaderCompilation =
+    [Microsoft.CodeAnalysis.CSharp.CSharpCompilation]::Create(
+        'ShaderCompilerD3D12' + [System.Random]::new().Next(),
+        [Microsoft.CodeAnalysis.SyntaxTree[]]@($shaderTree),
+        $references,
+        $options
+    )
+
+$shaderStream = [System.IO.MemoryStream]::new()
+
+$shaderResult = $shaderCompilation.Emit($shaderStream)
+
+if (-not $shaderResult.Success) {
+    $builder = [System.Text.StringBuilder]::new()
+
+    foreach ($diagnostic in $shaderResult.Diagnostics) {
+        if (
+            $diagnostic.Severity -eq
+            [Microsoft.CodeAnalysis.DiagnosticSeverity]::Error
+        ) {
+            $builder.AppendLine(
+                $diagnostic.ToString()
+            ) | Out-Null
+        }
+    }
+
+    throw (
+        "Shader compiler bridge compilation failed:`n" +
+        $builder.ToString()
+    )
+}
+
+$shaderStream.Position = 0
+
+$shaderAssembly =
+    [System.Runtime.Loader.AssemblyLoadContext]::Default.LoadFromStream(
+        $shaderStream
+    )
+
+$shaderCompilerType = $shaderAssembly.GetType(
+    'ShaderCompiler'
+)
+
+$compileMethod = $shaderCompilerType.GetMethod(
+    'Compile'
+)
+
+Write-Host "Shader compiler compiled successfully!" -ForegroundColor Green
+
+# ============================================================
+# HLSL with toggleable diffuse light
+# ============================================================
+
+$vertexShader = @'
+cbuffer TransformBuffer : register(b0)
+{
+    row_major float4x4 mvp;
+    float4 lightDir;   // w = lighting toggle (1.0 = on, 0.0 = off)
+};
+
+struct VSInput
+{
+    float3 Position : POSITION;
+    float3 Color    : COLOR;
+    float2 UV       : TEXCOORD0;
+    float3 Normal   : NORMAL;
+};
+
+struct VSOutput
+{
+    float4 Position : SV_POSITION;
+    float3 Color    : COLOR;
+    float2 UV       : TEXCOORD0;
+    float3 Normal   : NORMAL;
+};
+
+VSOutput main(VSInput input)
+{
+    VSOutput output;
+
+    output.Position = mul(mvp, float4(input.Position, 1.0));
+
+    output.Color = input.Color;
+    output.UV = input.UV;
+    output.Normal = normalize(input.Normal);
+
+    return output;
+}
+'@
+
+$pixelShader = @'
+cbuffer TransformBuffer : register(b0)
+{
+    row_major float4x4 mvp;
+    float4 lightDir;   // w = lighting toggle
+};
+
+Texture2D tex : register(t0);
+SamplerState samp : register(s0);
+
+struct PSInput
+{
+    float4 Position : SV_POSITION;
+    float3 Color    : COLOR;
+    float2 UV       : TEXCOORD0;
+    float3 Normal   : NORMAL;
+};
+
+float4 main(PSInput input) : SV_TARGET
+{
+    float4 texColor = tex.Sample(samp, input.UV);
+
+    // If lighting is off (lightDir.w == 0), just output texture
+    if (lightDir.w < 0.5)
+    {
+        return texColor;
+    }
+
+    // Lighting on: diffuse + ambient
+    float3 N = normalize(input.Normal);
+    float3 L = normalize(lightDir.xyz);
+
+    float diff = max(dot(N, L), 0.0);
+    float3 diffuse = diff * float3(1.0, 1.0, 1.0);
+    float3 ambient = 0.08 * float3(1.0, 1.0, 1.0);
+    float3 lightColor = ambient + diffuse;
+
+    float3 finalColor = texColor.rgb * lightColor;
+    return float4(finalColor, 1.0);
+}
+'@
+
+Write-Host "Compiling vertex shader..." -ForegroundColor Cyan
+$vs = $compileMethod.Invoke(
+    $null,
+    @(
+        $vertexShader,
+        'main',
+        'vs_5_0'
+    )
+)
+
+Write-Host "Compiling pixel shader..." -ForegroundColor Cyan
+$ps = $compileMethod.Invoke(
+    $null,
+    @(
+        $pixelShader,
+        'main',
+        'ps_5_0'
+    )
+)
+
+Write-Host "Shaders compiled successfully!" -ForegroundColor Green
+
+# ============================================================
+# WinForms
+# ============================================================
+
+[System.Reflection.Assembly]::Load(
+    'System.Windows.Forms'
+) | Out-Null
+
+[System.Reflection.Assembly]::Load(
+    'System.Drawing'
+) | Out-Null
+
+# ============================================================
+# Render loop helper (PeekMessage-based Application.Idle loop)
+# ============================================================
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+namespace RenderLoopHelper
+{
+    [StructLayout(LayoutKind.Sequential)]
+    public struct NativeMessage
+    {
+        public IntPtr Handle;
+        public uint Message;
+        public IntPtr WParam;
+        public IntPtr LParam;
+        public uint Time;
+        public int X;
+        public int Y;
+    }
+
+    public static class NativeMethods
+    {
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        public static extern bool PeekMessage(
+            out NativeMessage msg,
+            IntPtr hWnd,
+            uint messageFilterMin,
+            uint messageFilterMax,
+            uint flags);
+    }
+}
+'@
+
+function Test-AppStillIdle {
+    $msg = New-Object RenderLoopHelper.NativeMessage
+    return -not [RenderLoopHelper.NativeMethods]::PeekMessage(
+        [ref]$msg, [IntPtr]::Zero, 0, 0, 0
+    )
+}
+
+$script:rendererReady = $false
+$script:lightingEnabled = $true  # default on
+
+$form = [System.Windows.Forms.Form]::new()
+$form.Text = 'Silk.NET 2.22.0 - Diffuse Light (Press L to toggle)'
+$form.ClientSize = [System.Drawing.Size]::new(640, 640)
+$form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
+$form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::Sizable
+$form.KeyPreview = $true
+
+$setStyleMethod = $form.GetType().GetMethod(
+    'SetStyle',
+    [System.Reflection.BindingFlags]('NonPublic', 'Instance')
+)
+$controlStyles =
+    [System.Windows.Forms.ControlStyles]::AllPaintingInWmPaint -bor
+    [System.Windows.Forms.ControlStyles]::UserPaint -bor
+    [System.Windows.Forms.ControlStyles]::Opaque -bor
+    [System.Windows.Forms.ControlStyles]::ResizeRedraw
+$setStyleMethod.Invoke($form, @($controlStyles, $true))
+
+# ============================================================
+# FPS overlay
+# ============================================================
+
+$fpsLabel = [System.Windows.Forms.Label]::new()
+$fpsLabel.AutoSize = $true
+$fpsLabel.BackColor = [System.Drawing.Color]::Black
+$fpsLabel.ForeColor = [System.Drawing.Color]::Lime
+$fpsLabel.Font = [System.Drawing.Font]::new('Consolas', 11, [System.Drawing.FontStyle]::Bold)
+$fpsLabel.Location = [System.Drawing.Point]::new(8, 8)
+$fpsLabel.Text = 'FPS: --'
+$form.Controls.Add($fpsLabel)
+$fpsLabel.BringToFront()
+
+# ============================================================
+# Controls info overlay (new)
+# ============================================================
+
+$infoLabel = [System.Windows.Forms.Label]::new()
+$infoLabel.AutoSize = $true
+$infoLabel.BackColor = [System.Drawing.Color]::Black
+$infoLabel.ForeColor = [System.Drawing.Color]::LightGray
+$infoLabel.Font = [System.Drawing.Font]::new('Consolas', 9, [System.Drawing.FontStyle]::Regular)
+$infoLabel.Location = [System.Drawing.Point]::new(8, 28)  # below FPS label
+$infoLabel.Text = 'L: toggle lighting | Left-drag: orbit | Right-drag: pan | Scroll: zoom'
+$form.Controls.Add($infoLabel)
+$infoLabel.BringToFront()
+
+$fpsTimer = [System.Windows.Forms.Timer]::new()
+$fpsTimer.Interval = 200
+$fpsTimer.Add_Tick(
+    {
+        if ($script:rendererReady -and $null -ne $renderer) {
+            $fpsLabel.Text = 'FPS: ' + $renderer.CurrentFps.ToString('F1')
+        }
+    }
+)
+$fpsTimer.Start()
+
+$renderer = [System.Activator]::CreateInstance($rendererType)
+
+# ============================================================
+# Camera & Auto-Spin State
+# ============================================================
+
+$script:dragMode = 'none'
+$script:lastMouseX = 0
+$script:lastMouseY = 0
+$script:yaw = 0.0
+$script:pitch = 0.35
+$script:distance = 3.0
+$script:targetX = 0.0
+$script:targetY = 0.0
+$script:targetZ = 0.0
+$script:mouseSensitivity = 0.01
+$script:maxPitch = 1.48
+$script:panSensitivity = 0.0025
+$script:minDistance = 1.2
+$script:maxDistance = 20.0
+
+$script:autoSpin = $true
+$script:spinSpeed = 0.6
+$script:spinStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+$script:lastSpinTime = 0.0
+
+function Update-Camera {
+    try {
+        $renderer.SetCamera(
+            [float]$script:yaw,
+            [float]$script:pitch,
+            [float]$script:distance,
+            [float]$script:targetX,
+            [float]$script:targetY,
+            [float]$script:targetZ
+        )
+    }
+    catch {
+        Write-Host "ERROR updating camera:" -ForegroundColor Red
+        Write-Host $_.Exception.Message -ForegroundColor Red
+    }
+}
+
+# Toggle lighting with 'L' key
+$form.Add_KeyDown(
+    [System.Windows.Forms.KeyEventHandler]{
+        param($sender, $e)
+        if ($e.KeyCode -eq [System.Windows.Forms.Keys]::L) {
+            $script:lightingEnabled = -not $script:lightingEnabled
+            $renderer.SetLightingEnabled($script:lightingEnabled)
+            Write-Host "Lighting toggled: $($script:lightingEnabled)" -ForegroundColor Yellow
+        }
+        if ($e.KeyCode -eq [System.Windows.Forms.Keys]::Space) {
+            $script:autoSpin = -not $script:autoSpin
+        }
+    }
+)
+
+$form.Add_Shown(
+    [System.EventHandler]{
+        param($sender, $args)
+
+        try {
+            Write-Host "Initializing renderer..." -ForegroundColor Cyan
+            $renderer.Initialize(
+                $form.Handle,
+                [int]$form.ClientSize.Width,
+                [int]$form.ClientSize.Height
+            )
+
+            Write-Host "Setting pipeline..." -ForegroundColor Cyan
+            $renderer.SetPipeline(
+                [byte[]]$vs,
+                [byte[]]$ps
+            )
+
+            Update-Camera
+
+            Write-Host "Rendering first frame..." -ForegroundColor Cyan
+            $renderer.Render()
+            Write-Host "✓ First frame rendered successfully!" -ForegroundColor Green
+
+            $script:rendererReady = $true
+        }
+        catch {
+            $errorMessage = $_.Exception.Message
+            $errorStack = $_.Exception.StackTrace
+            
+            $lastError = $renderer.LastError
+            if (-not [string]::IsNullOrEmpty($lastError)) {
+                $errorMessage = $lastError
+            }
+
+            Write-Host "ERROR in Shown handler:" -ForegroundColor Red
+            Write-Host $errorMessage -ForegroundColor Red
+            Write-Host $errorStack -ForegroundColor Red
+            
+            [System.Windows.Forms.MessageBox]::Show(
+                $errorMessage,
+                "D3D12 Triangle Error",
+                [System.Windows.Forms.MessageBoxButtons]::OK,
+                [System.Windows.Forms.MessageBoxIcon]::Error
+            )
+            $form.Close()
+        }
+    }
+)
+
+$resizeDebounceTimer = [System.Windows.Forms.Timer]::new()
+$resizeDebounceTimer.Interval = 15
+
+$resizeDebounceTimer.Add_Tick(
+    {
+        $resizeDebounceTimer.Stop()
+
+        try {
+            if (
+                (-not $script:rendererReady) -or
+                ($null -eq $renderer) -or
+                ($form.WindowState -eq
+                    [System.Windows.Forms.FormWindowState]::Minimized)
+            ) {
+                return
+            }
+
+            $renderer.Resize(
+                [int]$form.ClientSize.Width,
+                [int]$form.ClientSize.Height
+            )
+
+            $renderer.Render()
+        }
+        catch {
+            Write-Host "ERROR in resize handler:" -ForegroundColor Red
+            Write-Host $_.Exception.Message -ForegroundColor Red
+            $script:rendererReady = $false
+        }
+    }
+)
+
+$form.Add_ClientSizeChanged(
+    [System.EventHandler]{
+        param($sender, $args)
+        $resizeDebounceTimer.Stop()
+        $resizeDebounceTimer.Start()
+    }
+)
+
+$form.Add_MouseDown(
+    [System.Windows.Forms.MouseEventHandler]{
+        param($sender, $e)
+
+        if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
+            $script:dragMode = 'orbit'
+            $script:lastMouseX = $e.X
+            $script:lastMouseY = $e.Y
+            $form.Cursor = [System.Windows.Forms.Cursors]::SizeAll
+        }
+        elseif ($e.Button -eq [System.Windows.Forms.MouseButtons]::Right) {
+            $script:dragMode = 'pan'
+            $script:lastMouseX = $e.X
+            $script:lastMouseY = $e.Y
+            $form.Cursor = [System.Windows.Forms.Cursors]::Hand
+        }
+    }
+)
+
+$form.Add_MouseMove(
+    [System.Windows.Forms.MouseEventHandler]{
+        param($sender, $e)
+
+        if ($script:dragMode -eq 'none' -or -not $script:rendererReady) {
+            return
+        }
+
+        $deltaX = $e.X - $script:lastMouseX
+        $deltaY = $e.Y - $script:lastMouseY
+        $script:lastMouseX = $e.X
+        $script:lastMouseY = $e.Y
+
+        if ($script:dragMode -eq 'orbit') {
+            $script:yaw += $deltaX * $script:mouseSensitivity
+            $script:pitch += $deltaY * $script:mouseSensitivity
+
+            if ($script:pitch -gt $script:maxPitch) {
+                $script:pitch = $script:maxPitch
+            }
+            if ($script:pitch -lt -$script:maxPitch) {
+                $script:pitch = -$script:maxPitch
+            }
+        }
+        elseif ($script:dragMode -eq 'pan') {
+            $cosYaw = [Math]::Cos($script:yaw)
+            $sinYaw = [Math]::Sin($script:yaw)
+            $cosPitch = [Math]::Cos($script:pitch)
+            $sinPitch = [Math]::Sin($script:pitch)
+
+            $fx = -$sinYaw * $cosPitch
+            $fy = -$sinPitch
+            $fz = $cosYaw * $cosPitch
+
+            $rx = $fz
+            $ry = 0.0
+            $rz = -$fx
+            $rlen = [Math]::Sqrt(($rx * $rx) + ($ry * $ry) + ($rz * $rz))
+            if ($rlen -gt 0.0001) {
+                $rx = $rx / $rlen
+                $ry = $ry / $rlen
+                $rz = $rz / $rlen
+            }
+
+            $ux = ($fy * $rz) - ($fz * $ry)
+            $uy = ($fz * $rx) - ($fx * $rz)
+            $uz = ($fx * $ry) - ($fy * $rx)
+
+            $panAmount = $script:distance * $script:panSensitivity
+
+            $script:targetX -= $rx * $deltaX * $panAmount
+            $script:targetY -= $ry * $deltaX * $panAmount
+            $script:targetZ -= $rz * $deltaX * $panAmount
+
+            $script:targetX += $ux * $deltaY * $panAmount
+            $script:targetY += $uy * $deltaY * $panAmount
+            $script:targetZ += $uz * $deltaY * $panAmount
+        }
+
+        Update-Camera
+    }
+)
+
+$form.Add_MouseUp(
+    [System.Windows.Forms.MouseEventHandler]{
+        param($sender, $e)
+
+        if (
+            $e.Button -eq [System.Windows.Forms.MouseButtons]::Left -or
+            $e.Button -eq [System.Windows.Forms.MouseButtons]::Right
+        ) {
+            $script:dragMode = 'none'
+            $form.Cursor = [System.Windows.Forms.Cursors]::Default
+        }
+    }
+)
+
+$form.Add_MouseWheel(
+    [System.Windows.Forms.MouseEventHandler]{
+        param($sender, $e)
+
+        if (-not $script:rendererReady) {
+            return
+        }
+
+        $zoomFactor = 1.0 - ($e.Delta / 1200.0)
+        $script:distance *= $zoomFactor
+
+        if ($script:distance -lt $script:minDistance) {
+            $script:distance = $script:minDistance
+        }
+        if ($script:distance -gt $script:maxDistance) {
+            $script:distance = $script:maxDistance
+        }
+
+        Update-Camera
+    }
+)
+
+$form.Add_FormClosing(
+    [System.Windows.Forms.FormClosingEventHandler]{
+        param($sender, $args)
+        $script:rendererReady = $false
+        $fpsTimer.Stop()
+        $resizeDebounceTimer.Stop()
+    }
+)
+
+$form.Add_FormClosed(
+    [System.Windows.Forms.FormClosedEventHandler]{
+        param($sender, $args)
+
+        try {
+            if ($null -ne $renderer) {
+                $renderer.Dispose()
+            }
+        }
+        catch {
+            Write-Host "ERROR in FormClosed handler:" -ForegroundColor Red
+            Write-Host $_.Exception.Message -ForegroundColor Red
+        }
+    }
+)
+
+# ============================================================
+# Continuous Render & Auto-Spin Loop
+# ============================================================
+[System.Windows.Forms.Application]::add_Idle(
+    [System.EventHandler]{
+        param($sender, $args)
+
+        while (Test-AppStillIdle) {
+            if (
+                (-not $script:rendererReady) -or
+                ($null -eq $renderer) -or
+                ($form.WindowState -eq
+                    [System.Windows.Forms.FormWindowState]::Minimized)
+            ) {
+                break
+            }
+
+            try {
+                $currentTime = $script:spinStopwatch.Elapsed.TotalSeconds
+                $deltaTime = $currentTime - $script:lastSpinTime
+                $script:lastSpinTime = $currentTime
+
+                if ($script:autoSpin -and $script:dragMode -ne 'orbit') {
+                    $script:yaw += $deltaTime * $script:spinSpeed
+                    if ($script:yaw -ge ([Math]::PI * 2)) {
+                        $script:yaw -= ([Math]::PI * 2)
+                    }
+                    Update-Camera
+                }
+
+                $renderer.Render()
+            }
+            catch {
+                Write-Host "ERROR in render loop:" -ForegroundColor Red
+                Write-Host $_.Exception.Message -ForegroundColor Red
+                $script:rendererReady = $false
+                break
+            }
+        }
+    }
+)
+
+
+Write-Host "Starting application..." -ForegroundColor Cyan
+Write-Host "Press L to toggle lighting on/off" -ForegroundColor Yellow
+[System.Windows.Forms.Application]::Run($form)
 
 }
 
@@ -3075,21 +6106,32 @@ YxGD+zM7TLQ52CVPMYM27tS4tiCj6VA2g2n2hKnzKzH9TPoiA69T3Wx0ZQXCyHJzAwT6k2zq8c7k04+y
 6e8yeXtMfROwCVMAAQQGAAEJogYABwsBAAEjAwEBBV0AgAEADMHeFwAICgFsTIjcAAAFARkDAAAAEQ0AYQAuAGkAYwBvAAAAFAoBAAqeLVRtLdkBFQYBACAA
 AAAAAA==
 '
-Add-Type -path $env:systemroot\system32\WindowsPowerShell\v1.0\SevenZipExtractor.dll
+Add-Type -Path "$env:SystemRoot\System32\WindowsPowerShell\v1.0\SharpSevenZip.dll"
+
+# If this runs on its own and 7z.dll isn't in the x64 (or x86) folder next to SharpSevenZip.dll:
+# [SharpSevenZip.SharpSevenZipBase]::SetLibraryPath("C:\Program Files\7-Zip\7z.dll")
 
 $result = [System.Convert]::FromBase64String($Base64)
-$zipStream = [System.IO.MemoryStream]::new(($result))
-$szExtractor = New-Object -TypeName SevenZipExtractor.ArchiveFile -ArgumentList @($zipStream, 'sevenzip')
+$zipStream = [System.IO.MemoryStream]::new($result)
+$szExtractor = [SharpSevenZip.SharpSevenZipExtractor]::new($zipStream, $true, [SharpSevenZip.InArchiveFormat]::SevenZip)
 
-foreach ($entry in $szExtractor.Entries) {
+foreach ($entry in $szExtractor.ArchiveFileData) {
+    if ($entry.IsDirectory) { continue }
+
     $memStream = [System.IO.MemoryStream]::new()
-    $entry.Extract($memStream);
-    $CustomImage = New-Object System.Windows.Media.Imaging.BitmapImage
+    $szExtractor.ExtractFile($entry.Index, $memStream)
+    $memStream.Position = 0
+
+    $CustomImage = [System.Windows.Media.Imaging.BitmapImage]::new()
     $CustomImage.BeginInit()
-    $CustomImage.StreamSource=  $memstream 
+    $CustomImage.CacheOption = [System.Windows.Media.Imaging.BitmapCacheOption]::OnLoad
+    $CustomImage.StreamSource = $memStream
+    $CustomImage.EndInit()
+    $memStream.Dispose()
 }
 
-$CustomImage.EndInit()
+$szExtractor.Dispose()
+$zipStream.Dispose()
 
 $Image = New-Object System.Windows.Controls.Image
 $Image.Source = $CustomImage
@@ -3219,6 +6261,1626 @@ $xaml.SelectNodes("//*[@*[contains(translate(name(.),'n','N'),'Name')]]") | ForE
 $StackPanel.AddHandler([System.Windows.Controls.RadioButton]::CheckedEvent, $CheckedEventHandler)
 
 $Window.Showdialog() | Out-Null
+}
+
+
+function func_pscore2exe2_2
+{
+# Requires PowerShell 7
+
+Add-Type -AssemblyName PresentationFramework
+Add-Type -AssemblyName PresentationCore
+Add-Type -AssemblyName WindowsBase
+Add-Type -AssemblyName System.Windows.Forms   # Required for file/folder pickers
+
+function ArgParser {
+<#
+.SYNOPSIS
+    Replaces a script's Param(...) block with a manual -name value / positional / $argvw parser,
+    preserving type constraints, Mandatory, ValidateSet/ValidateRange/ValidateScript/
+    ValidateNotNullOrEmpty/ValidatePattern, and Alias.
+.PARAMETER Path
+    Path to the source .ps1 file.
+.PARAMETER OutPath
+    Where to write the result. Defaults to overwriting -Path.
+#>
+param(
+    [Parameter(Mandatory)]
+    [string]$Path,
+
+    [string]$OutPath = $Path
+)
+
+$src = Get-Content -Path $Path -Raw
+
+# --- Parse the file into an AST ---
+$tokens = $null
+$errors = $null
+$ast = [System.Management.Automation.Language.Parser]::ParseInput($src, [ref]$tokens, [ref]$errors)
+
+if ($errors.Count -gt 0) {
+    Write-Warning "Parser reported $($errors.Count) syntax error(s) in '$Path'. Proceeding anyway, but check the result."
+    $errors | ForEach-Object { Write-Warning $_.Message }
+}
+
+# --- Find the top-level Param(...) block ---
+$paramBlockAst = $ast.ParamBlock
+if ($paramBlockAst) {
+
+# --- Extract everything we care about for each parameter ---
+$paramInfo = foreach ($p in $paramBlockAst.Parameters) {
+    $name = $p.Name.VariablePath.UserPath
+
+    if ($p.DefaultValue) {
+        $defaultText = $p.DefaultValue.Extent.Text
+    } else {
+        $defaultText = '$null'
+    }
+
+    # Type constraint, e.g. [int]$var1 -> "int"
+    $typeConstraint = $p.Attributes |
+        Where-Object { $_ -is [System.Management.Automation.Language.TypeConstraintAst] } |
+        Select-Object -First 1
+    $typeName = if ($typeConstraint) { $typeConstraint.TypeName.Name } else { $null }
+
+    # Parameter attribute (Mandatory)
+    $paramAttrAst = $p.Attributes |
+        Where-Object { $_ -is [System.Management.Automation.Language.AttributeAst] -and $_.TypeName.Name -eq 'Parameter' } |
+        Select-Object -First 1
+
+    $isMandatory = $false
+    if ($paramAttrAst) {
+        foreach ($namedArg in $paramAttrAst.NamedArguments) {
+            if ($namedArg.ArgumentName -eq 'Mandatory') {
+                if ($namedArg.ExpressionOmitted) {
+                    $isMandatory = $true
+                } else {
+                    $isMandatory = [bool]($namedArg.Argument.Extent.Text -eq '$true')
+                }
+            }
+        }
+    }
+
+    # ValidateSet
+    $validateSetAst = $p.Attributes |
+        Where-Object { $_ -is [System.Management.Automation.Language.AttributeAst] -and $_.TypeName.Name -eq 'ValidateSet' } |
+        Select-Object -First 1
+    $validateSetValues = if ($validateSetAst) {
+        $validateSetAst.PositionalArguments | ForEach-Object { $_.Extent.Text }
+    } else { $null }
+
+    # ValidateRange
+    $validateRangeAst = $p.Attributes |
+        Where-Object { $_ -is [System.Management.Automation.Language.AttributeAst] -and $_.TypeName.Name -eq 'ValidateRange' } |
+        Select-Object -First 1
+    $validateRangeValues = if ($validateRangeAst) {
+        $validateRangeAst.PositionalArguments | ForEach-Object { $_.Extent.Text }
+    } else { $null }
+
+    # ValidateScript — capture the raw scriptblock text, e.g. { $_ -gt 0 }
+    $validateScriptAst = $p.Attributes |
+        Where-Object { $_ -is [System.Management.Automation.Language.AttributeAst] -and $_.TypeName.Name -eq 'ValidateScript' } |
+        Select-Object -First 1
+    $validateScriptText = if ($validateScriptAst -and $validateScriptAst.PositionalArguments.Count -gt 0) {
+        $validateScriptAst.PositionalArguments[0].Extent.Text
+    } else { $null }
+
+    # ValidateNotNullOrEmpty — presence-only flag
+    $hasValidateNotNullOrEmpty = [bool](
+        $p.Attributes | Where-Object {
+            $_ -is [System.Management.Automation.Language.AttributeAst] -and $_.TypeName.Name -eq 'ValidateNotNullOrEmpty'
+        }
+    )
+
+    # ValidatePattern
+    $validatePatternAst = $p.Attributes |
+        Where-Object { $_ -is [System.Management.Automation.Language.AttributeAst] -and $_.TypeName.Name -eq 'ValidatePattern' } |
+        Select-Object -First 1
+    $validatePatternText = if ($validatePatternAst -and $validatePatternAst.PositionalArguments.Count -gt 0) {
+        $validatePatternAst.PositionalArguments[0].Extent.Text
+    } else { $null }
+
+    # Alias — one or more alternate names
+    $aliasAst = $p.Attributes |
+        Where-Object { $_ -is [System.Management.Automation.Language.AttributeAst] -and $_.TypeName.Name -eq 'Alias' } |
+        Select-Object -First 1
+    $aliasNames = if ($aliasAst) {
+        $aliasAst.PositionalArguments | ForEach-Object { $_.Extent.Text.Trim("'`"") }
+    } else { @() }
+
+    # Warn about anything else we don't handle
+    $handledAttrs = @('Parameter', 'ValidateSet', 'ValidateRange', 'ValidateScript', 'ValidateNotNullOrEmpty', 'ValidatePattern', 'Alias')
+    $unhandled = $p.Attributes | Where-Object {
+        $_ -is [System.Management.Automation.Language.AttributeAst] -and $_.TypeName.Name -notin $handledAttrs
+    }
+    foreach ($u in $unhandled) {
+        Write-Warning "Parameter '$name' has attribute [$($u.TypeName.Name)] which is not preserved."
+    }
+
+    [PSCustomObject]@{
+        Name                   = $name
+        Default                = $defaultText
+        Type                   = $typeName
+        Mandatory              = $isMandatory
+        ValidateSet            = $validateSetValues
+        ValidateRange          = $validateRangeValues
+        ValidateScript         = $validateScriptText
+        ValidateNotNullOrEmpty = $hasValidateNotNullOrEmpty
+        ValidatePattern        = $validatePatternText
+        Aliases                = $aliasNames
+    }
+}
+
+if (-not $paramInfo) {
+    throw "Param(...) block in '$Path' has no parameters."
+}
+
+# --- Build the $paramDefs hashtable literal (defaults only) ---
+$paramDefsLines = $paramInfo | ForEach-Object {
+    "    '$($_.Name)' = $($_.Default)"
+}
+$paramDefsBlock = $paramDefsLines -join "`n"
+
+# --- Build the $aliasMap hashtable literal: alias -> canonical name (includes self-mapping) ---
+$aliasMapLines = foreach ($p in $paramInfo) {
+    "    '$($p.Name)' = '$($p.Name)'"
+    foreach ($a in $p.Aliases) {
+        "    '$a' = '$($p.Name)'"
+    }
+}
+$aliasMapBlock = $aliasMapLines -join "`n"
+
+# --- Build the $positionalOrder array literal: canonical names in declaration order ---
+$positionalOrderLine = '@(' + (($paramInfo | ForEach-Object { "'$($_.Name)'" }) -join ', ') + ')'
+
+# --- Build per-parameter post-processing lines ---
+$postLines = foreach ($p in $paramInfo) {
+    $lines = New-Object System.Collections.Generic.List[string]
+
+    # Mandatory check
+    if ($p.Mandatory) {
+        $lines.Add(@"
+if (-not `$parsed.ContainsKey('$($p.Name)') -or `$null -eq `$parsed['$($p.Name)'] -or `$parsed['$($p.Name)'] -eq '') {
+    throw "Missing required argument: -$($p.Name)"
+}
+"@)
+    }
+
+    # ValidateNotNullOrEmpty (checked pre-cast, on the raw string)
+    if ($p.ValidateNotNullOrEmpty) {
+        $lines.Add(@"
+if ([string]::IsNullOrEmpty(`$parsed['$($p.Name)'])) {
+    throw "Argument -$($p.Name) cannot be null or empty."
+}
+"@)
+    }
+
+    # ValidatePattern (checked pre-cast, on the raw string)
+    if ($p.ValidatePattern) {
+        $lines.Add(@"
+if (`$parsed['$($p.Name)'] -notmatch $($p.ValidatePattern)) {
+    throw "Value '`$(`$parsed['$($p.Name)'])' for -$($p.Name) does not match required pattern: $($p.ValidatePattern)"
+}
+"@)
+    }
+
+    # Type cast
+    if ($p.Type) {
+        $lines.Add("`$$($p.Name) = [$($p.Type)]`$parsed['$($p.Name)']")
+    } else {
+        $lines.Add("`$$($p.Name) = `$parsed['$($p.Name)']")
+    }
+
+    # ValidateSet check (post-cast)
+    if ($p.ValidateSet) {
+        $setLiteral = '@(' + ($p.ValidateSet -join ', ') + ')'
+
+        # Build a human-readable, safely-escaped version for the error message:
+        # strip surrounding quotes from each raw literal, then escape backtick/$/"
+        # so it can't break out of the double-quoted string it gets embedded in.
+        $setDisplayText = ($p.ValidateSet | ForEach-Object { $_.Trim("'`"") }) -join ', '
+        $setDisplayTextEscaped = $setDisplayText -replace '`', '``' -replace '\$', '`$' -replace '"', '`"'
+
+        $lines.Add(@"
+if (`$$($p.Name) -notin $setLiteral) {
+    throw "Value '`$$($p.Name)' for -$($p.Name) is not in the allowed set: $setDisplayTextEscaped"
+}
+"@)
+    }
+
+    # ValidateRange check (post-cast)
+    if ($p.ValidateRange -and $p.ValidateRange.Count -eq 2) {
+        $lines.Add(@"
+if (`$$($p.Name) -lt $($p.ValidateRange[0]) -or `$$($p.Name) -gt $($p.ValidateRange[1])) {
+    throw "Value '`$$($p.Name)' for -$($p.Name) is outside the allowed range ($($p.ValidateRange[0])..$($p.ValidateRange[1]))."
+}
+"@)
+    }
+
+    # ValidateScript check (post-cast, run against the final typed value as $_)
+    if ($p.ValidateScript) {
+        $lines.Add(@"
+`$__validateScript_$($p.Name) = $($p.ValidateScript)
+if (-not (& `$__validateScript_$($p.Name) `$$($p.Name))) {
+    throw "Validation script failed for -$($p.Name) with value '`$$($p.Name)'."
+}
+"@)
+    }
+
+    $lines -join "`n"
+}
+$postBlock = $postLines -join "`n`n"
+
+# --- Build the replacement code ---
+$replacement = @"
+`$paramDefs = @{
+$paramDefsBlock
+}
+
+`$aliasMap = @{
+$aliasMapBlock
+}
+
+`$positionalOrder = $positionalOrderLine
+
+`$parsed = @{}
+foreach (`$key in `$paramDefs.Keys) {
+    `$parsed[`$key] = `$paramDefs[`$key]
+}
+
+if (`$null -eq `$argvw) { `$argvw = @() } else { `$argvw = @(`$argvw) }
+
+`$filledByName = New-Object System.Collections.Generic.HashSet[string]
+`$positionalIndex = 0
+`$remainingArgs = New-Object System.Collections.Generic.List[string]
+
+for (`$i = 0; `$i -lt `$argvw.Count; `$i++) {
+    `$token = `$argvw[`$i]
+
+    if (`$token -match '^-(.+)`$') {
+        `$rawName = `$matches[1]
+
+        if (`$aliasMap.ContainsKey(`$rawName)) {
+            `$name = `$aliasMap[`$rawName]
+
+            if (`$i + 1 -lt `$argvw.Count) {
+                `$parsed[`$name] = `$argvw[`$i + 1]
+                `$filledByName.Add(`$name) | Out-Null
+                `$i++
+            } else {
+                Write-Warning "Flag '-`$rawName' was given with no value."
+            }
+        } else {
+            Write-Warning "Unknown flag: -`$rawName"
+        }
+    } else {
+        # Positional: find the next parameter (in declaration order) not already filled by name
+        while (`$positionalIndex -lt `$positionalOrder.Count -and `$filledByName.Contains(`$positionalOrder[`$positionalIndex])) {
+            `$positionalIndex++
+        }
+
+        if (`$positionalIndex -lt `$positionalOrder.Count) {
+            `$name = `$positionalOrder[`$positionalIndex]
+            `$parsed[`$name] = `$token
+            `$filledByName.Add(`$name) | Out-Null
+            `$positionalIndex++
+        } else {
+            `$remainingArgs.Add(`$token) | Out-Null
+        }
+    }
+}
+
+$postBlock
+"@
+
+# --- Splice the replacement into the original source using AST offsets ---
+$start = $paramBlockAst.Extent.StartOffset
+$end   = $paramBlockAst.Extent.EndOffset
+
+$newSrc = ($src.Substring(0, $start) + $replacement + $src.Substring($end)) #-replace '\$args', '$$argvw'
+
+Set-Content -Path $OutPath -Value $newSrc -NoNewline
+Write-Host "Rewrote '$Path' -> '$OutPath'. Original Param(...) block replaced with `$argvw parser."
+}
+else { 
+Write-Warning  "No Param(...) block found at the top level of '$Path'.";
+$newSrc =  (Get-Content -Path $Path -Raw) -replace '\$args', '$$argvw'
+Set-Content -Path $OutPath -Value $newSrc -NoNewline;}
+}
+
+<#
+.SYNOPSIS
+    Adds or replaces the main icon of an existing executable using  rcedit.
+.DESCRIPTION
+    This script accepts an image file (JPG, PNG, or ICO) and an executable path.
+    It converts the image to a small, uncompressed ICO file, writes a simple .rc
+    script, nd then uses rcedit
+    to embed the icon into the executable.
+
+    The icon is deliberately resized to a small size (default 48x48) so that the
+    resulting ICO is stored as uncompressed BMP data rather than a PNG-compressed
+    256x256 entry. This avoids the well-known Wine crash in winemenubuilder when
+    it encounters PNG-compressed high-resolution icons.
+
+.PARAMETER ImagePath
+    Path to the source image (JPG, PNG, or ICO).
+.PARAMETER ExePath
+    Path to the target executable (e.g. C:\a.exe).
+.PARAMETER OutputExePath
+    Optional. If provided, the modified executable is saved to this path. Otherwise
+    the original executable is overwritten (a backup is created automatically).
+.PARAMETER IconSize
+    Size in pixels of the square icon to generate. Default 48. Use 32 for maximum
+    Wine compatibility, or up to 128 for slightly better fidelity. Values above
+    128 may result in PNG-compressed ICO data and are not recommended for Wine.
+.EXAMPLE
+    .\Add-IconToExe.ps1 -ImagePath .\logo.png -ExePath C:\a.exe
+.EXAMPLE
+    .\Add-IconToExe.ps1 -ImagePath .\logo.jpg -ExePath C:\a.exe -IconSize 32
+.EXAMPLE
+    .\Add-IconToExe.ps1 -ImagePath .\logo.png -ExePath C:\a.exe -OutputExePath C:\a_icon.exe
+#>
+function AddIconToExe {
+param(
+    [Parameter(Mandatory=$true)]
+    [string]$ImagePath,
+
+    [Parameter(Mandatory=$true)]
+    [string]$ExePath,
+
+    [string]$OutputExePath,
+
+    [ValidateRange(16, 128)]
+    [int]$IconSize = 48
+)
+
+# ----------------------------------------------------------------------
+# Helper: Ensure a required command exists in PATH
+# ----------------------------------------------------------------------
+function Assert-Command {
+    param([string]$Name)
+    if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
+        throw "Required command '$Name' not found in PATH. Please install it and try again."
+    }
+}
+
+# ----------------------------------------------------------------------
+# Validate inputs
+# ----------------------------------------------------------------------
+if (-not (Test-Path -LiteralPath $ImagePath -PathType Leaf)) {
+    throw "Image file not found: $ImagePath"
+}
+if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) {
+    throw "Executable file not found: $ExePath"
+}
+
+$imageExt = [System.IO.Path]::GetExtension($ImagePath).ToLowerInvariant()
+if ($imageExt -notin '.jpg', '.jpeg', '.png', '.ico') {
+    throw "Unsupported image format. Please supply a JPG, PNG, or ICO file."
+}
+
+Assert-Command 'windres'
+Assert-Command 'rcedit'
+
+# ----------------------------------------------------------------------
+# Prepare a working directory
+# ----------------------------------------------------------------------
+$workDir = Join-Path $env:TEMP ("IconInject_" + [System.Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $workDir -Force | Out-Null
+
+try {
+    # ------------------------------------------------------------------
+    # 1. Convert image to a SMALL, UNCOMPRESSED ICO
+    # ------------------------------------------------------------------
+    # The icon is resized to $IconSize x $IconSize (default 48x48). At this
+    # size, .NET's Icon.Save writes the pixel data as a classic BMP-format
+    # ICO entry (BITMAPINFOHEADER + BGRA pixels + AND mask), NOT as a
+    # PNG-compressed block. That is exactly what Wine needs.
+    #
+    # Why NOT 256x256: 256x256 ICO entries are conventionally stored as
+    # compressed PNG data. Wine's winemenubuilder has a documented
+    # out-of-bounds read on PNG-compressed icon resources, which is the
+    # crash you observed.
+    $icoPath = Join-Path $workDir 'icon.ico'
+    if ($imageExt -eq '.ico') {
+        # User supplied an ICO directly. We cannot easily re-encode it, so
+        # pass it through unchanged but warn if it looks like it contains
+        # a 256x256 PNG-compressed entry (bytes 0x89 0x50 0x4E 0x47 = "\x89PNG").
+        Copy-Item -LiteralPath $ImagePath -Destination $icoPath -Force
+        $icoBytes = [System.IO.File]::ReadAllBytes($icoPath)
+        $pngSig  = [byte[]](0x89, 0x50, 0x4E, 0x47)
+        $hasPng  = $false
+        for ($i = 0; $i -le $icoBytes.Length - 4; $i++) {
+            if ($icoBytes[$i] -eq $pngSig[0] -and
+                $icoBytes[$i+1] -eq $pngSig[1] -and
+                $icoBytes[$i+2] -eq $pngSig[2] -and
+                $icoBytes[$i+3] -eq $pngSig[3]) {
+                $hasPng = $true
+                break
+            }
+        }
+        if ($hasPng) {
+            Write-Warning ("The supplied ICO contains PNG-compressed image data. " +
+                           "This may crash Wine's winemenubuilder. Consider supplying " +
+                           "a JPG/PNG source and letting the script generate a small ICO instead.")
+        }
+    } else {
+        Add-Type -AssemblyName System.Drawing
+        $srcBitmap = [System.Drawing.Bitmap]::FromFile($ImagePath)
+        try {
+            $size = $IconSize
+            # Create a square canvas and draw the source scaled to fit.
+            $resized = New-Object System.Drawing.Bitmap($size, $size)
+            try {
+                $graphics = [System.Drawing.Graphics]::FromImage($resized)
+                try {
+                    $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+                    $graphics.PixelOffsetMode   = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+                    $graphics.SmoothingMode     = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+                    $graphics.DrawImage($srcBitmap, 0, 0, $size, $size)
+                } finally {
+                    $graphics.Dispose()
+                }
+
+                # GetHicon -> Icon.FromHandle -> Icon.Save produces a BMP-format
+                # ICO entry for sizes <= 128. No PNG compression is applied.
+                $hIcon = $resized.GetHicon()
+                $icon  = [System.Drawing.Icon]::FromHandle($hIcon)
+                try {
+                    $fileStream = [System.IO.File]::Create($icoPath)
+                    try {
+                        $icon.Save($fileStream)
+                    } finally {
+                        $fileStream.Dispose()
+                    }
+                } finally {
+                    $icon.Dispose()
+                    # The HICON returned by GetHicon leaks unless DestroyIcon is
+                    # called. For a short-lived script the GC handles it; if you
+                    # call this function in a long-running loop, add a P/Invoke
+                    # to user32!DestroyIcon.
+                }
+            } finally {
+                $resized.Dispose()
+            }
+        } finally {
+            $srcBitmap.Dispose()
+        }
+    }
+
+    Write-Host ("Generated ICO: {0} ({1}x{1}, {2} bytes)" -f `
+        $icoPath, $IconSize, (Get-Item -LiteralPath $icoPath).Length) -ForegroundColor Green
+
+    # ------------------------------------------------------------------
+    # 2. Write a minimal .rc file
+    # ------------------------------------------------------------------
+    $rcPath = Join-Path $workDir 'icon.rc'
+    $rcContent = @"
+MAINICON ICON "$icoPath"
+"@
+    Set-Content -LiteralPath $rcPath -Value $rcContent -Encoding ASCII
+
+    # ------------------------------------------------------------------
+    # 4. Apply the icon to the executable using rcedit
+    # ------------------------------------------------------------------
+    # rcedit takes the .ico directly. The windres step above demonstrates
+    # resource compilation, but rcedit is what actually rewrites the PE
+    # icon resource. rcedit is fine with small BMP-format ICOs.
+    $targetExe = if ($OutputExePath) { $OutputExePath } else { $ExePath }
+<#    if (-not $OutputExePath) {
+        $backup = "$ExePath.bak"
+        Copy-Item -LiteralPath $ExePath -Destination $backup -Force
+        Write-Host "Backup created: $backup" -ForegroundColor Yellow
+    }
+#>
+    & rcedit $targetExe --set-icon $icoPath
+    if ($LASTEXITCODE -ne 0) {
+        throw "rcedit failed with exit code $LASTEXITCODE."
+    }
+
+    Write-Host "Icon successfully applied to: $targetExe" -ForegroundColor Green
+}
+finally {
+    if (Test-Path -LiteralPath $workDir) {
+        Remove-Item -LiteralPath $workDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+}
+# ------------------------------------------------------------
+# 1. Download mingw if missing
+# ------------------------------------------------------------
+
+if (![System.IO.File]::Exists("$env:ProgramData/mingw64/mingw64/bin/x86_64-w64-mingw32-gcc.exe")) {
+    choco install mingw
+    refreshenv
+}
+if (![System.IO.File]::Exists("$env:ProgramData/chocolatey/bin/rcedit.exe")) {
+    choco install rcedit
+    refreshenv
+}
+
+$x86mingwPath = "$env:ProgramData/mingw64/mingw64/bin/x86_64-w64-mingw32-gcc.exe"
+
+# ------------------------------------------------------------
+# 2. GUI (Simple StackPanel Layout)
+# ------------------------------------------------------------
+$xaml = @"
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PSCore2Exe GUI" Height="720" Width="600"
+        WindowStartupLocation="CenterScreen">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="10" Orientation="Vertical">
+
+
+            <TextBlock Text="Script to convert:"/>
+            <StackPanel Orientation="Horizontal">
+                <TextBox Name="CommandBox" Width="450" Height="25"/>
+                <Button Name="PickCommand" Content="Browse" Width="80" Margin="5,0,0,0"/>
+            </StackPanel>
+
+            <TextBlock Text="Output Executable:"/>
+            <StackPanel Orientation="Horizontal">
+                <TextBox Name="OutputBox" Width="450" Height="25"/>
+                <Button Name="PickOutput" Content="Browse" Width="80" Margin="5,0,0,0"/>
+            </StackPanel>
+
+            <TextBlock Text="Optimization:"/>
+            <ComboBox Name="OptimizationBox">
+                <ComboBoxItem Content="-Oz" IsSelected="True" />
+                <ComboBoxItem Content="-O0"/>
+                <ComboBoxItem Content="-O1"/>
+                <ComboBoxItem Content="-O2"/>
+            </ComboBox>
+
+            <TextBlock Text="Environment Variables (comma-separated KEY=VALUE): Not yet implemented!!!"/>
+            <TextBox Name="EnvBox" Height="25"/>
+
+            <TextBlock Text="Icon File:"/>
+            <StackPanel Orientation="Horizontal">
+                <TextBox Name="IconBox" Width="450" Height="25"/>
+                <Button Name="PickIcon" Content="Browse" Width="80" Margin="5,0,0,0"/>
+            </StackPanel>
+
+            <CheckBox Name="CleanupBox" Content="Strip executable"/>
+
+            <Button Name="RunButton" Content="Build Executable" Height="40" Margin="0,20,0,0"/>
+
+            <TextBox Name="OutputLog" Height="150" Margin="0,10,0,0"
+                     TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+
+        </StackPanel>
+    </ScrollViewer>
+</Window>
+"@
+
+# Load XAML
+$reader = New-Object System.Xml.XmlNodeReader ([xml]$xaml)
+$window = [Windows.Markup.XamlReader]::Load($reader)
+
+# ------------------------------------------------------------
+# Bind controls
+# ------------------------------------------------------------
+$InputBox   = $window.FindName("InputBox")
+$CommandBox = $window.FindName("CommandBox")
+$OutputBox  = $window.FindName("OutputBox")
+$IconBox    = $window.FindName("IconBox")
+$OutputLog  = $window.FindName("OutputLog")
+
+# File pickers
+function PickFile {
+    param($textbox, $filter)
+
+    $dlg = New-Object Microsoft.Win32.OpenFileDialog
+    $dlg.Filter = $filter
+    if ($dlg.ShowDialog()) {
+        $textbox.Text = $dlg.FileName
+    }
+}
+
+function PickFolder {
+    param($textbox)
+
+    $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+    if ($dlg.ShowDialog() -eq "OK") {
+        $textbox.Text = $dlg.SelectedPath
+    }
+}
+
+$window.FindName("PickCommand").Add_Click({
+    PickFile $CommandBox "Executable|*.ps1"
+})
+
+$window.FindName("PickOutput").Add_Click({
+    PickFile $OutputBox "Executable|*.exe"
+})
+
+$window.FindName("PickIcon").Add_Click({
+    PickFile $IconBox "Image files (*.ico;*.png;*.jpg;*.jpeg)|*.ico;*.png;*.jpg;*.jpeg"
+})
+
+# ------------------------------------------------------------
+# Correct flag mapping
+# ------------------------------------------------------------
+$FlagMap = @{
+#    "RunnerBox"         = "runner"
+     "OptimizationBox"   = ""
+#     "TargetBox"         = ""
+#    "UnpackDirBox"      = "unpack-directory"
+#    "VersioningBox"     = "versioning"
+#    "VerificationBox"   = "verification"
+#    "VersionStringBox"  = "version-string"
+#    "InfoBox"           = "show-information"
+#    "ConsoleBox"        = "console"
+#    "WorkDirBox"        = "current-dir"
+}
+
+# ------------------------------------------------------------
+# Run wrappe.exe
+# ------------------------------------------------------------
+$window.FindName("RunButton").Add_Click({
+
+    # Require input
+#    if (-not $InputBox.Text) {
+ #       [System.Windows.MessageBox]::Show(
+#            "You must select an input file or directory.",
+#            "Missing Required Field",
+#            "OK",
+ #           "Error"
+ #       )
+ #       return
+ #   }
+
+    # Require command
+    if (-not $CommandBox.Text) {
+        [System.Windows.MessageBox]::Show(
+            "You must select a command executable.",
+            "Missing Required Field",
+            "OK",
+            "Error"
+        )
+        return
+    }
+
+
+ArgParser $CommandBox.Text "$env:Temp\\a.ps1"
+<# Minified version of CommandLineToArgvW #>
+@'
+function C1
+{
+[CmdletBinding()]param([string]$C2)begin{$D1=@"
+            [DllImport("kernel32")]
+            public static extern IntPtr LocalFree(IntPtr h);
+"@;$B=Add-Type -MemberDefinition $D1 -Name 'B' -PassThru;$D2=@"
+            [DllImport("shell32.dll", SetLastError = true)]
+            public static extern IntPtr CommandLineToArgvW(
+                [MarshalAs(UnmanagedType.LPWStr)] string l,
+                out int p);
+"@;$S=Add-Type -MemberDefinition $D2 -Name 'S' -PassThru;}process{$P1=0;$P2=$S::CommandLineToArgvW($C2, [ref]$P1);try{$P3=@();0..$P1|ForEach-Object {$P3+=[System.Runtime.InteropServices.Marshal]::PtrToStringUni(
+                    [System.Runtime.InteropServices.Marshal]::ReadIntPtr($P2, $_ * [IntPtr]::Size)
+                )}}finally{$B::LocalFree($P2)|Out-Null};$ret=@();for($i = 0;$i -lt $P1;$i += 1){$ret+=$P3[$i]};return $ret}
+}; if($argv) {$argvw=C1 $argv.Substring(1)}
+'@ |Out-File "$env:Temp\\argvw.ps1"
+
+(gc -Path "$env:Temp\\a.ps1" -Raw) | Out-File "$env:Temp\\argvw.ps1" -Append
+
+
+$bytes = [Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText("$env:Temp\\argvw.ps1"))
+$ms    = [IO.MemoryStream]::new()
+$gz    = [IO.Compression.BrotliStream]::new($ms, [IO.Compression.CompressionLevel]::SmallestSize, $true) #[IO.Compression.GZipStream]::new($ms, [IO.Compression.CompressionLevel]::SmallestSize, $true)
+$gz.Write($bytes, 0, $bytes.Length); $gz.Dispose()
+$base64 = [Convert]::ToBase64String($ms.ToArray()); $ms.Dispose()
+
+
+@"
+`$([ScriptBlock]::Create(([IO.StreamReader]::new(([IO.Compression.BrotliStream]::new([IO.MemoryStream]::new([Convert]::FromBase64String('
+"@ | Out-File "$env:Temp\\gzipargvw.ps1"
+        
+$base64 | Out-File "$env:Temp\\gzipargvw.ps1" -Append
+
+@"
+')),[IO.Compression.CompressionMode]'Decompress')),[Text.Encoding]::utf8)).ReadToEnd())).Invoke((`$argv) ? (`$argv.Substring(1)) : (`$null))`n
+"@ | Out-File "$env:Temp\\gzipargvw.ps1" -Append
+
+
+# ------------------------------------------------------------
+# 3. Build the c file
+# ------------------------------------------------------------
+
+@'
+// pwsh_stdin_pipe_w.c
+//
+// Wide-character version: runs
+//     very_large_scriptblock | pwsh -Command -
+// from C on Windows using wmain/WCHAR. The script is stored/passed around
+// as a WCHAR* (and can arrive base64-encoded), but is converted to UTF-8
+// before being written to pwsh's stdin pipe, since that's the encoding
+// PowerShell's redirected-stdin reader expects on Windows.
+//
+// Compile (MSVC):   cl /D_UNICODE /DUNICODE pwsh_stdin_pipe_w.c crypt32.lib
+// Compile (MinGW):  gcc -municode pwsh_stdin_pipe_w.c -o pwsh_stdin_pipe_w.exe -lcrypt32
+
+#include <windows.h>
+#include <wincrypt.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <wchar.h>
+#include <winternl.h>
+
+typedef struct {
+    HANDLE hPipeWrite;
+    const unsigned char *data;
+    size_t dataLen; // in bytes
+} WriterThreadArgs;
+
+// Runs on its own thread so writing a huge script never deadlocks against
+// the pipe's limited internal buffer.
+static DWORD WINAPI WriterThreadProc(LPVOID param) {
+    WriterThreadArgs *args = (WriterThreadArgs *)param;
+    const unsigned char *p = args->data;
+    size_t remaining = args->dataLen;
+
+    while (remaining > 0) {
+        DWORD toWrite = (remaining > (1 << 20)) ? (1 << 20) : (DWORD)remaining; // chunk in 1MB pieces
+        DWORD written = 0;
+        if (!WriteFile(args->hPipeWrite, p, toWrite, &written, NULL)) {
+            ////fprintf(stderr, "WriteFile failed: %lu\n", GetLastError());
+            break;
+        }
+        p += written;
+        remaining -= written;
+    }
+
+    CloseHandle(args->hPipeWrite); // signal EOF to the child's stdin
+    return 0;
+}
+
+// Converts a WCHAR string to a newly malloc'd UTF-8 byte buffer (no BOM,
+// no NUL terminator required by the caller, but one is appended for safety).
+// PowerShell's redirected-stdin reader on Windows defaults to UTF-8, so this
+// is the encoding pwsh actually expects on the pipe -- NOT UTF-16.
+static unsigned char *WideToUtf8(const WCHAR *wide, size_t wideChars, size_t *outByteLen) {
+    if (wideChars == 0) {
+        unsigned char *empty = (unsigned char *)malloc(1);
+        if (empty) empty[0] = '\0';
+        if (outByteLen) *outByteLen = 0;
+        return empty;
+    }
+
+    int needed = WideCharToMultiByte(CP_UTF8, 0, wide, (int)wideChars, NULL, 0, NULL, NULL);
+    if (needed <= 0) {
+        ////fprintf(stderr, "WideCharToMultiByte (sizing) failed: %lu\n", GetLastError());
+        return NULL;
+    }
+
+    unsigned char *buffer = (unsigned char *)malloc((size_t)needed + 1);
+    if (!buffer) {
+        ////fprintf(stderr, "Out of memory allocating %d bytes\n", needed);
+        return NULL;
+    }
+
+    int written = WideCharToMultiByte(CP_UTF8, 0, wide, (int)wideChars, (LPSTR)buffer, needed, NULL, NULL);
+    if (written <= 0) {
+        ////fprintf(stderr, "WideCharToMultiByte (convert) failed: %lu\n", GetLastError());
+        free(buffer);
+        return NULL;
+    }
+
+    buffer[written] = '\0';
+    if (outByteLen) *outByteLen = (size_t)written;
+    return buffer;
+}
+
+// Decodes a NUL-terminated base64 string (base64Src) into a newly
+// allocated, NUL-terminated char* buffer, treating the decoded bytes
+// directly as UTF-8 text (i.e. the base64 was produced by encoding raw
+// UTF-8 bytes, such as from a UTF-8-encoded script file). No UTF-16LE
+// parity check is needed since we no longer assume a WCHAR-aligned
+// byte count.
+//
+// Returns NULL on failure. On success, the caller must free() the result.
+// If outByteCount is non-NULL, it receives the number of bytes decoded
+// (not counting the added NUL terminator).
+char *Base64DecodeToUtf8String(const WCHAR *base64Src, size_t *outByteCount) {
+    DWORD binaryLen = 0;
+
+    // First pass: ask how many bytes the decoded data will occupy.
+    if (!CryptStringToBinaryW(base64Src, 0, CRYPT_STRING_BASE64,
+                               NULL, &binaryLen, NULL, NULL)) {
+        ////fwprintf(stderr, L"CryptStringToBinaryW (sizing) failed: %lu\n", GetLastError());
+        return NULL;
+    }
+
+    // Allocate room for the decoded bytes plus one extra byte for NUL.
+    BYTE *buffer = (BYTE *)malloc((size_t)binaryLen + 1);
+    if (!buffer) {
+        ////fwprintf(stderr, L"Out of memory allocating %lu bytes\n", binaryLen);
+        return NULL;
+    }
+
+    // Second pass: actually decode into the buffer.
+    if (!CryptStringToBinaryW(base64Src, 0, CRYPT_STRING_BASE64,
+                               buffer, &binaryLen, NULL, NULL)) {
+        fputws(L"CryptStringToBinaryW failed\n", stderr);
+        free(buffer);
+        return NULL;
+    }
+
+    // NUL-terminate as a byte string.
+    buffer[binaryLen] = '\0';
+
+    if (outByteCount) {
+        *outByteCount = (size_t)binaryLen;
+    }
+
+    return (char *)buffer;
+}
+
+int RunScriptViaStdin(const char *bscript) {
+    HANDLE hPipeRead = NULL, hPipeWrite = NULL;
+    SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE }; // handles inheritable by default
+
+    if (!CreatePipe(&hPipeRead, &hPipeWrite, &sa, 0)) {
+        fputws(L"CreatePipe failed\n", stderr);
+        return 1;
+    }
+
+    // Only the READ end should be inherited by the child.
+    // Prevent the WRITE end from being inherited, or the child process
+    // will hold open a copy and never see EOF when we close ours.
+    if (!SetHandleInformation(hPipeWrite, HANDLE_FLAG_INHERIT, 0)) {
+        fputws(L"SetHandleInformation failed\n", stderr);
+        CloseHandle(hPipeRead);
+        CloseHandle(hPipeWrite);
+        return 1;
+    }
+
+    STARTUPINFOW si;
+    PROCESS_INFORMATION pi;
+    ZeroMemory(&si, sizeof(si));
+    si.cb = sizeof(si);
+    si.dwFlags |= STARTF_USESTDHANDLES;
+    si.hStdInput  = hPipeRead;
+    si.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
+    si.hStdError  = GetStdHandle(STD_ERROR_HANDLE);
+    ZeroMemory(&pi, sizeof(pi));
+
+    // "-Command -" tells PowerShell to read the script from standard input.
+    // CreateProcessW requires a writable buffer for the command line.
+    WCHAR cmdLine[] = L"pwsh -NoLogo -Command -";
+
+    BOOL ok = CreateProcessW(
+        NULL,           // application name (let CreateProcess parse cmdLine)
+        cmdLine,        // must be a writable buffer
+        NULL, NULL,
+        TRUE,           // inherit handles (needed for hStdInput)
+        0,
+        NULL, NULL,
+        &si, &pi
+    );
+    
+        
+    WCHAR *cl = GetCommandLineW();
+    WCHAR* clbuf = (cl[0] == L'"') ? wcschr(cl + 1, L'"') + 1 : wcschr(cl, L' ');
+    //FILE *fptr; fptr = fopen("c:\\log.txt", "a");fputws(L"clbuf is now: ",fptr); fputws(clbuf,fptr); fclose(fptr);
+
+    // clbuf still comes from GetCommandLineW() as WCHAR, so it needs to be
+    // converted to UTF-8 before it can be concatenated with bscript, which
+    // is already UTF-8 (decoded straight from base64).
+    size_t clbufUtf8Len = 0;
+    unsigned char *clbufUtf8 = WideToUtf8(clbuf, wcslen(clbuf), &clbufUtf8Len);
+    if (!clbufUtf8) {
+        fputws(L"Failed to convert command line to UTF-8\n", stderr);
+        CloseHandle(hPipeRead);
+        CloseHandle(hPipeWrite);
+        return 1;
+    }
+
+    size_t bscriptLen = strlen(bscript);
+    char *script = (char *)malloc(clbufUtf8Len + bscriptLen + 32); // room for literals + NUL
+
+    strcpy(script, "$argv =\"");
+    strcat(script, (const char *)clbufUtf8);
+    strcat(script, "\";");   
+    strcat(script, bscript); //FILE *fptr = fopen("c:\\log.txt", "a");fputs("argv is now: ",fptr); fputs(script,fptr); fclose(fptr);
+
+    free(clbufUtf8);
+
+	//fputs(script, stderr);
+
+
+
+    // The child has now inherited a copy of hPipeRead; the parent doesn't
+    // need its own copy anymore.
+    CloseHandle(hPipeRead);
+
+    if (!ok) {
+        fputws(L"CreateProcess failed \n", stderr);
+        CloseHandle(hPipeWrite);
+        free(script);
+        return 1;
+    }
+
+    // script is already UTF-8 -- this is the encoding pwsh actually
+    // expects on redirected stdin (not UTF-16) -- so no wide-to-UTF-8
+    // conversion step is needed here anymore.
+    size_t utf8Len = strlen(script);
+
+    // Feed the script on a separate thread to avoid pipe-buffer deadlock.
+    WriterThreadArgs args = { hPipeWrite, (const unsigned char *)script, utf8Len };
+    HANDLE hWriter = CreateThread(NULL, 0, WriterThreadProc, &args, 0, NULL);
+
+    WaitForSingleObject(pi.hProcess, INFINITE);
+
+    if (hWriter) {
+        WaitForSingleObject(hWriter, INFINITE); // should already be done
+        CloseHandle(hWriter);
+    }
+
+    free(script);
+
+    DWORD exitCode = 0;
+    GetExitCodeProcess(pi.hProcess, &exitCode);
+
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+
+    return (int)exitCode;
+}
+
+DWORD mainCRTStartup(void) {
+    // The base64 text below should now decode to the raw UTF-8 bytes of:
+    //   Write-Host 'Hello from a piped script block'
+    //   1..5 | ForEach-Object { Write-Host "Line $_" }
+    // In practice this string will be huge; here it's just a placeholder.
+    // NOTE: this placeholder constant was generated as base64-of-UTF-16LE
+    // for the old scheme -- it must be regenerated as base64-of-UTF-8 to
+    // match this version (e.g. `[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($script))`
+    // instead of the old `...UTF8Encoding... -> UnicodeEncoding` route).
+    // Pass a base64 string as argv[1] to override it, e.g. from a file.
+    const WCHAR *base64Script =
+
+    
+'@ |Out-File "c:\a.c"
+
+   'L"' + [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes([Scriptblock]::Create(([System.IO.File]::OpenText("$env:Temp\\gzipargvw.ps1").ReadToEnd())))) +'";' |Out-File "c:\a.c" -Append
+
+@'
+
+    size_t decodedLen = 0;
+    char *decoded_script = Base64DecodeToUtf8String(base64Script, &decodedLen);
+    if (!decoded_script) {
+        fputws(L"Failed to decode\n", stderr); 
+        return 1;
+    }
+
+    int exitCode = RunScriptViaStdin(decoded_script);
+
+    free(decoded_script);
+
+    return exitCode;
+}
+'@ |Out-File "c:\a.c" -Append
+
+    $argsList = @("-municode -Wall -Wextra -nostartfiles ")
+    #$argsList = @("")
+
+
+    # Mapped flags
+    foreach ($name in $FlagMap.Keys) {
+        $ctrl = $window.FindName($name)
+        if ($ctrl.Text) {
+            $argsList += "$($FlagMap[$name])", $ctrl.Text
+        }
+    }
+    
+    $argsList += "c:\a.c"
+    $argsList += "-nostdlib -lmsvcrt -lkernel32 -lntdll -s -lshell32 -lcrypt32  -o"    
+    # Required arguments
+    #$argsList += $InputBox.Text
+    
+    #$argsList += $([System.io.fileinfo]$CommandBox.Text).Directory.FullName
+
+    
+    #$argsList += "launcher.exe"
+    
+    #if ($CommandBox.Text) { $argsList += $CommandBox.Text }
+    if ($OutputBox.Text)  { $exe = $OutputBox.Text }
+    else { $exe = $CommandBox.Text.RePlace('.ps1','.exe') }
+    $argsList += $exe
+    #strip -R .reloc powershell64.exe
+
+<#
+
+    # Icon
+    if ($IconBox.Text) {
+        $argsList += "--icon", $IconBox.Text
+    }
+
+#>
+    
+    $OutputLog.Text = "Running x86_64-w64-mingw32-gcc $argsList"
+    $proc = Start-Process -FilePath $x86mingwPath -ArgumentList $argsList -NoNewWindow -PassThru -Wait
+    $OutputLog.Text += "`nExit code: $($proc.ExitCode)"
+
+    if ($window.FindName("CleanupBox").IsChecked) {
+       $OutputLog.Text += "`nRunning strip -R .reloc $exe"
+       $proc = Start-Process -FilePath "$env:ProgramData/mingw64/mingw64/bin/strip.exe" -ArgumentList "-R .reloc $exe" -NoNewWindow -PassThru -Wait
+    $OutputLog.Text += "`nExit code: $($proc.ExitCode)" }
+ 
+   if ($IconBox.Text) {AddIconToExe $IconBox.Text $exe -IconSize 64 <#128#> }
+ 
+})
+
+# Show GUI
+$window.ShowDialog() | Out-Null
+
+
+}
+
+function func_pscore2exe2
+{
+# Requires PowerShell 7
+
+Add-Type -AssemblyName PresentationFramework
+Add-Type -AssemblyName PresentationCore
+Add-Type -AssemblyName WindowsBase
+Add-Type -AssemblyName System.Windows.Forms   # Required for file/folder pickers
+
+
+<#
+.SYNOPSIS
+    Adds or replaces the main icon of an existing executable using  rcedit.
+.DESCRIPTION
+    This script accepts an image file (JPG, PNG, or ICO) and an executable path.
+    It converts the image to a small, uncompressed ICO file, writes a simple .rc
+    script, nd then uses rcedit
+    to embed the icon into the executable.
+
+    The icon is deliberately resized to a small size (default 48x48) so that the
+    resulting ICO is stored as uncompressed BMP data rather than a PNG-compressed
+    256x256 entry. This avoids the well-known Wine crash in winemenubuilder when
+    it encounters PNG-compressed high-resolution icons.
+
+.PARAMETER ImagePath
+    Path to the source image (JPG, PNG, or ICO).
+.PARAMETER ExePath
+    Path to the target executable (e.g. C:\a.exe).
+.PARAMETER OutputExePath
+    Optional. If provided, the modified executable is saved to this path. Otherwise
+    the original executable is overwritten (a backup is created automatically).
+.PARAMETER IconSize
+    Size in pixels of the square icon to generate. Default 48. Use 32 for maximum
+    Wine compatibility, or up to 128 for slightly better fidelity. Values above
+    128 may result in PNG-compressed ICO data and are not recommended for Wine.
+.EXAMPLE
+    .\Add-IconToExe.ps1 -ImagePath .\logo.png -ExePath C:\a.exe
+.EXAMPLE
+    .\Add-IconToExe.ps1 -ImagePath .\logo.jpg -ExePath C:\a.exe -IconSize 32
+.EXAMPLE
+    .\Add-IconToExe.ps1 -ImagePath .\logo.png -ExePath C:\a.exe -OutputExePath C:\a_icon.exe
+#>
+function AddIconToExe {
+param(
+    [Parameter(Mandatory=$true)]
+    [string]$ImagePath,
+
+    [Parameter(Mandatory=$true)]
+    [string]$ExePath,
+
+    [string]$OutputExePath,
+
+    [ValidateRange(16, 128)]
+    [int]$IconSize = 48
+)
+
+# ----------------------------------------------------------------------
+# Helper: Ensure a required command exists in PATH
+# ----------------------------------------------------------------------
+function Assert-Command {
+    param([string]$Name)
+    if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
+        throw "Required command '$Name' not found in PATH. Please install it and try again."
+    }
+}
+
+# ----------------------------------------------------------------------
+# Validate inputs
+# ----------------------------------------------------------------------
+if (-not (Test-Path -LiteralPath $ImagePath -PathType Leaf)) {
+    throw "Image file not found: $ImagePath"
+}
+if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) {
+    throw "Executable file not found: $ExePath"
+}
+
+$imageExt = [System.IO.Path]::GetExtension($ImagePath).ToLowerInvariant()
+if ($imageExt -notin '.jpg', '.jpeg', '.png', '.ico') {
+    throw "Unsupported image format. Please supply a JPG, PNG, or ICO file."
+}
+
+Assert-Command 'windres'
+Assert-Command 'rcedit'
+
+# ----------------------------------------------------------------------
+# Prepare a working directory
+# ----------------------------------------------------------------------
+$workDir = Join-Path $env:TEMP ("IconInject_" + [System.Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $workDir -Force | Out-Null
+
+try {
+    # ------------------------------------------------------------------
+    # 1. Convert image to a SMALL, UNCOMPRESSED ICO
+    # ------------------------------------------------------------------
+    # The icon is resized to $IconSize x $IconSize (default 48x48). At this
+    # size, .NET's Icon.Save writes the pixel data as a classic BMP-format
+    # ICO entry (BITMAPINFOHEADER + BGRA pixels + AND mask), NOT as a
+    # PNG-compressed block. That is exactly what Wine needs.
+    #
+    # Why NOT 256x256: 256x256 ICO entries are conventionally stored as
+    # compressed PNG data. Wine's winemenubuilder has a documented
+    # out-of-bounds read on PNG-compressed icon resources, which is the
+    # crash you observed.
+    $icoPath = Join-Path $workDir 'icon.ico'
+    if ($imageExt -eq '.ico') {
+        # User supplied an ICO directly. We cannot easily re-encode it, so
+        # pass it through unchanged but warn if it looks like it contains
+        # a 256x256 PNG-compressed entry (bytes 0x89 0x50 0x4E 0x47 = "\x89PNG").
+        Copy-Item -LiteralPath $ImagePath -Destination $icoPath -Force
+        $icoBytes = [System.IO.File]::ReadAllBytes($icoPath)
+        $pngSig  = [byte[]](0x89, 0x50, 0x4E, 0x47)
+        $hasPng  = $false
+        for ($i = 0; $i -le $icoBytes.Length - 4; $i++) {
+            if ($icoBytes[$i] -eq $pngSig[0] -and
+                $icoBytes[$i+1] -eq $pngSig[1] -and
+                $icoBytes[$i+2] -eq $pngSig[2] -and
+                $icoBytes[$i+3] -eq $pngSig[3]) {
+                $hasPng = $true
+                break
+            }
+        }
+        if ($hasPng) {
+            Write-Warning ("The supplied ICO contains PNG-compressed image data. " +
+                           "This may crash Wine's winemenubuilder. Consider supplying " +
+                           "a JPG/PNG source and letting the script generate a small ICO instead.")
+        }
+    } else {
+        Add-Type -AssemblyName System.Drawing
+        $srcBitmap = [System.Drawing.Bitmap]::FromFile($ImagePath)
+        try {
+            $size = $IconSize
+            # Create a square canvas and draw the source scaled to fit.
+            $resized = New-Object System.Drawing.Bitmap($size, $size)
+            try {
+                $graphics = [System.Drawing.Graphics]::FromImage($resized)
+                try {
+                    $graphics.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+                    $graphics.PixelOffsetMode   = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+                    $graphics.SmoothingMode     = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+                    $graphics.DrawImage($srcBitmap, 0, 0, $size, $size)
+                } finally {
+                    $graphics.Dispose()
+                }
+
+                # GetHicon -> Icon.FromHandle -> Icon.Save produces a BMP-format
+                # ICO entry for sizes <= 128. No PNG compression is applied.
+                $hIcon = $resized.GetHicon()
+                $icon  = [System.Drawing.Icon]::FromHandle($hIcon)
+                try {
+                    $fileStream = [System.IO.File]::Create($icoPath)
+                    try {
+                        $icon.Save($fileStream)
+                    } finally {
+                        $fileStream.Dispose()
+                    }
+                } finally {
+                    $icon.Dispose()
+                    # The HICON returned by GetHicon leaks unless DestroyIcon is
+                    # called. For a short-lived script the GC handles it; if you
+                    # call this function in a long-running loop, add a P/Invoke
+                    # to user32!DestroyIcon.
+                }
+            } finally {
+                $resized.Dispose()
+            }
+        } finally {
+            $srcBitmap.Dispose()
+        }
+    }
+
+    Write-Host ("Generated ICO: {0} ({1}x{1}, {2} bytes)" -f `
+        $icoPath, $IconSize, (Get-Item -LiteralPath $icoPath).Length) -ForegroundColor Green
+
+    # ------------------------------------------------------------------
+    # 2. Write a minimal .rc file
+    # ------------------------------------------------------------------
+    $rcPath = Join-Path $workDir 'icon.rc'
+    $rcContent = @"
+MAINICON ICON "$icoPath"
+"@
+    Set-Content -LiteralPath $rcPath -Value $rcContent -Encoding ASCII
+
+    # ------------------------------------------------------------------
+    # 4. Apply the icon to the executable using rcedit
+    # ------------------------------------------------------------------
+    # rcedit takes the .ico directly. The windres step above demonstrates
+    # resource compilation, but rcedit is what actually rewrites the PE
+    # icon resource. rcedit is fine with small BMP-format ICOs.
+    $targetExe = if ($OutputExePath) { $OutputExePath } else { $ExePath }
+<#    if (-not $OutputExePath) {
+        $backup = "$ExePath.bak"
+        Copy-Item -LiteralPath $ExePath -Destination $backup -Force
+        Write-Host "Backup created: $backup" -ForegroundColor Yellow
+    }
+#>
+    & rcedit $targetExe --set-icon $icoPath
+    if ($LASTEXITCODE -ne 0) {
+        throw "rcedit failed with exit code $LASTEXITCODE."
+    }
+
+    Write-Host "Icon successfully applied to: $targetExe" -ForegroundColor Green
+}
+finally {
+    if (Test-Path -LiteralPath $workDir) {
+        Remove-Item -LiteralPath $workDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+}
+
+
+
+# ------------------------------------------------------------
+# 1. Download mingw if missing
+# ------------------------------------------------------------
+
+if (![System.IO.File]::Exists("$env:ProgramData/mingw64/mingw64/bin/x86_64-w64-mingw32-gcc.exe")) {
+    choco install mingw
+    refreshenv
+}
+if (![System.IO.File]::Exists("$env:ProgramData/chocolatey/bin/rcedit.exe")) {
+    choco install rcedit
+    refreshenv
+}
+
+$x86mingwPath = "$env:ProgramData/mingw64/mingw64/bin/x86_64-w64-mingw32-gcc.exe"
+
+# ------------------------------------------------------------
+# 2. GUI (Simple StackPanel Layout)
+# ------------------------------------------------------------
+$xaml = @"
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PSCore2Exe GUI" Height="720" Width="600"
+        WindowStartupLocation="CenterScreen">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="10" Orientation="Vertical">
+
+
+            <TextBlock Text="Script to convert:"/>
+            <StackPanel Orientation="Horizontal">
+                <TextBox Name="CommandBox" Width="450" Height="25"/>
+                <Button Name="PickCommand" Content="Browse" Width="80" Margin="5,0,0,0"/>
+            </StackPanel>
+
+            <TextBlock Text="Output Executable:"/>
+            <StackPanel Orientation="Horizontal">
+                <TextBox Name="OutputBox" Width="450" Height="25"/>
+                <Button Name="PickOutput" Content="Browse" Width="80" Margin="5,0,0,0"/>
+            </StackPanel>
+
+            <TextBlock Text="Optimization:"/>
+            <ComboBox Name="OptimizationBox">
+                <ComboBoxItem Content="-Oz" IsSelected="True" />
+                <ComboBoxItem Content="-O0"/>
+                <ComboBoxItem Content="-O1"/>
+                <ComboBoxItem Content="-O2"/>
+            </ComboBox>
+
+            <TextBlock Text="Environment Variables (comma-separated KEY=VALUE): Not yet implemented!!!"/>
+            <TextBox Name="EnvBox" Height="25"/>
+
+            <TextBlock Text="Icon File:"/>
+            <StackPanel Orientation="Horizontal">
+                <TextBox Name="IconBox" Width="450" Height="25"/>
+                <Button Name="PickIcon" Content="Browse" Width="80" Margin="5,0,0,0"/>
+            </StackPanel>
+
+            <CheckBox Name="CleanupBox" Content="Enable -Noprofile" IsChecked="True"/>
+
+            <Button Name="RunButton" Content="Build Executable" Height="40" Margin="0,20,0,0"/>
+
+            <TextBox Name="OutputLog" Height="150" Margin="0,10,0,0"
+                     TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+
+        </StackPanel>
+    </ScrollViewer>
+</Window>
+"@
+
+# Load XAML
+$reader = New-Object System.Xml.XmlNodeReader ([xml]$xaml)
+$window = [Windows.Markup.XamlReader]::Load($reader)
+
+# ------------------------------------------------------------
+# Bind controls
+# ------------------------------------------------------------
+$InputBox   = $window.FindName("InputBox")
+$CommandBox = $window.FindName("CommandBox")
+$OutputBox  = $window.FindName("OutputBox")
+$IconBox    = $window.FindName("IconBox")
+$OutputLog  = $window.FindName("OutputLog")
+
+# File pickers
+function PickFile {
+    param($textbox, $filter)
+
+    $dlg = New-Object Microsoft.Win32.OpenFileDialog
+    $dlg.Filter = $filter
+    if ($dlg.ShowDialog()) {
+        $textbox.Text = $dlg.FileName
+    }
+}
+
+function PickFolder {
+    param($textbox)
+
+    $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
+    if ($dlg.ShowDialog() -eq "OK") {
+        $textbox.Text = $dlg.SelectedPath
+    }
+}
+
+$window.FindName("PickCommand").Add_Click({
+    PickFile $CommandBox "Executable|*.ps1"
+})
+
+$window.FindName("PickOutput").Add_Click({
+    PickFile $OutputBox "Executable|*.exe"
+})
+
+$window.FindName("PickIcon").Add_Click({
+    PickFile $IconBox "Image files (*.ico;*.png;*.jpg;*.jpeg)|*.ico;*.png;*.jpg;*.jpeg"
+})
+
+# ------------------------------------------------------------
+# Correct flag mapping
+# ------------------------------------------------------------
+$FlagMap = @{
+#    "RunnerBox"         = "runner"
+     "OptimizationBox"   = ""
+#     "TargetBox"         = ""
+#    "UnpackDirBox"      = "unpack-directory"
+#    "VersioningBox"     = "versioning"
+#    "VerificationBox"   = "verification"
+#    "VersionStringBox"  = "version-string"
+#    "InfoBox"           = "show-information"
+#    "ConsoleBox"        = "console"
+#    "WorkDirBox"        = "current-dir"
+}
+
+# ------------------------------------------------------------
+# Run wrappe.exe
+# ------------------------------------------------------------
+$window.FindName("RunButton").Add_Click({
+
+    # Require input
+#    if (-not $InputBox.Text) {
+ #       [System.Windows.MessageBox]::Show(
+#            "You must select an input file or directory.",
+#            "Missing Required Field",
+#            "OK",
+ #           "Error"
+ #       )
+ #       return
+ #   }
+
+    # Require command
+    if (-not $CommandBox.Text) {
+        [System.Windows.MessageBox]::Show(
+            "You must select a command executable.",
+            "Missing Required Field",
+            "OK",
+            "Error"
+        )
+        return
+    }
+
+
+Copy-Item $CommandBox.Text "$env:Temp\\a.ps1"
+
+$bytes = [Text.Encoding]::UTF8.GetBytes([IO.File]::ReadAllText("$env:Temp\\a.ps1"))
+$ms    = [IO.MemoryStream]::new()
+$gz    = [IO.Compression.BrotliStream]::new($ms, [IO.Compression.CompressionLevel]::SmallestSize, $true) #[IO.Compression.GZipStream]::new($ms, [IO.Compression.CompressionLevel]::SmallestSize, $true)
+$gz.Write($bytes, 0, $bytes.Length); $gz.Dispose()
+$base64 = [Convert]::ToBase64String($ms.ToArray()); $ms.Dispose()
+
+
+# ------------------------------------------------------------
+# 3. Build the c file
+# ------------------------------------------------------------
+
+@'
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <wchar.h>
+#include <stddef.h>
+#include <wincrypt.h>
+#include <stdlib.h>
+ 
+#ifdef _MSC_VER
+#pragma comment(lib, "crypt32.lib")
+#endif
+
+typedef int ( *hostfxr_main_startupinfo_fn)(
+    int argc,
+    const wchar_t **argv,
+    const wchar_t *host_path,
+    const wchar_t *dotnet_root,
+    const wchar_t *app_path);
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <wchar.h>
+#include <shellapi.h>
+
+
+
+int wmainCRTStartup(void)
+{
+    int argc = 0;
+    LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (!argv) {
+        fwprintf(stderr, L"CommandLineToArgvW failed: %lu\n", GetLastError());
+        return 1;
+    }
+    
+    /* Adjust to your installed PowerShell 7 folder */
+    const wchar_t *pwsh_dir    = L"C:\\Program Files\\PowerShell\\7";
+    const wchar_t *pwsh_dll    = L"C:\\Program Files\\PowerShell\\7\\pwsh.dll";
+    const wchar_t *host_path   = L"C:\\Program Files\\PowerShell\\7\\pwsh.exe";
+    const wchar_t *dotnet_root = L"C:\\Program Files\\PowerShell\\7";
+    
+    
+    /* Locate hostfxr.dll (or resolve via nethost.dll -> get_hostfxr_path) */
+    const wchar_t *fxr_path = L"C:\\Program Files\\PowerShell\\7\\hostfxr.dll";
+
+    HMODULE fxr = LoadLibraryW(fxr_path);
+    if (!fxr) {
+        wprintf(L"LoadLibraryW(hostfxr) failed: %lu\n", GetLastError());
+        return 1;
+    }
+
+    hostfxr_main_startupinfo_fn main_startupinfo =
+        (hostfxr_main_startupinfo_fn)GetProcAddress(fxr, "hostfxr_main_startupinfo");
+    if (!main_startupinfo) {
+        wprintf(L"GetProcAddress failed: %lu\n", GetLastError());
+        FreeLibrary(fxr);
+        return 1;
+    }
+
+/* argv[0] is the managed entry assembly; remaining args match pwsh CLI */
+    const wchar_t *argvw[] = {
+        pwsh_dll,
+        L"-NoProfile",  // needle
+        L"-cwa",
+        L"& ([ScriptBlock]::Create("
+            L"[IO.StreamReader]::new("
+                L"[IO.Compression.BrotliStream]::new("
+                    L"[IO.MemoryStream]::new("
+                        L"[Convert]::FromBase64String("
+'@ |Out-File "c:\a.c"
+
+   '                            L"\"' + $base64 + '\""' |Out-File "c:\a.c" -Append
+   
+@'
+                        L")"
+                    L"),"
+                    L"[IO.Compression.CompressionMode]::Decompress"
+                L"),"
+                L"[Text.Encoding]::UTF8"
+            L").ReadToEnd()"
+        L")) @args"
+    };
+
+    int fixed_count = (int)(sizeof(argvw) / sizeof(argvw[0]));
+    int extra_count = argc > 1 ? argc - 1 : 0;   // skip argv[0], the exe name
+    int new_argc = fixed_count + extra_count;
+
+    // +1 for the terminating NULL
+    const wchar_t **new_argv = malloc((new_argc + 1) * sizeof(*new_argv));
+    if (new_argv == NULL) {
+        fwprintf(stderr, L"Out of memory\n");
+        return 1;
+    }
+
+    for (int i = 0; i < fixed_count; i++)
+        new_argv[i] = argvw[i];
+
+    for (int i = 0; i < extra_count; i++)
+        new_argv[fixed_count + i] = argv[i + 1];
+
+    new_argv[new_argc] = NULL;
+
+    // pass new_argc and new_argv to whatever consumes them here
+
+
+
+
+
+    /* Note: pwsh_dir is used here as a placeholder if you also probe local deps */
+    (void)pwsh_dir;
+
+    int rc = main_startupinfo(new_argc, new_argv, host_path, dotnet_root, pwsh_dll);
+
+    FreeLibrary(fxr);
+    LocalFree(argv);
+    
+    free((void *)new_argv);
+ 
+
+    ExitProcess((UINT)rc);
+}
+'@ |Out-File "c:\a.c" -Append
+
+    $argsList = @("-municode -Wall -Wextra -nostartfiles")
+    #$argsList = @("")
+
+
+    # Mapped flags
+    foreach ($name in $FlagMap.Keys) {
+        $ctrl = $window.FindName($name)
+        if ($ctrl.Text) {
+            $argsList += "$($FlagMap[$name])", $ctrl.Text
+        }
+    }
+    
+    $argsList += "c:\a.c"
+    $argsList += "-lmsvcrt -lkernel32 -lntdll -s -lshell32 -lcrypt32 -nostdlib -o"    
+    # Required arguments
+    #$argsList += $InputBox.Text
+    
+    #$argsList += $([System.io.fileinfo]$CommandBox.Text).Directory.FullName
+
+    
+    #$argsList += "launcher.exe"
+    
+    #if ($CommandBox.Text) { $argsList += $CommandBox.Text }
+    if ($OutputBox.Text)  { $exe = $OutputBox.Text }
+    else { $exe = $CommandBox.Text.RePlace('.ps1','.exe') }
+    $argsList += $exe
+    #strip -R .reloc powershell64.exe
+
+<#
+
+    # Icon
+    if ($IconBox.Text) {
+        $argsList += "--icon", $IconBox.Text
+    }
+
+#>
+    
+    $OutputLog.Text = "Running x86_64-w64-mingw32-gcc $argsList"
+    $proc = Start-Process -FilePath $x86mingwPath -ArgumentList $argsList -NoNewWindow -PassThru -Wait
+    $OutputLog.Text += "`nExit code: $($proc.ExitCode)"
+
+    if (-not $window.FindName("CleanupBox").IsChecked) {
+       $OutputLog.Text += "`nRemoving Noprofile"
+   
+[System.IO.File]::WriteAllLines("c:\a.c", ([System.IO.File]::ReadAllLines("c:\a.c") | Where-Object { $_ -notmatch 'needle' }))
+    $OutputLog.Text += "`nDone" }
+ 
+   if ($IconBox.Text) {AddIconToExe $IconBox.Text $exe -IconSize 64 <#128#> }
+ 
+})
+
+# Show GUI
+$window.ShowDialog() | Out-Null
+
+
 }
 
 function func_ps2exe2
@@ -3718,6 +8380,7 @@ namespace WPFApplication
 				// set file extension filters
 				if (((Button)sender).Name == "SourceFilePicker")
 				{	// button to TextBox "SourceFile"
+				    objFileDialog.InitialDirectory  = @("c:\\ProgramData");
 					objFileDialog.DefaultExt = ".ps1";
 					objFileDialog.Filter = "PS1 Files (*.ps1)|*.ps1|All Files (*.*)|*.*";
 				}
@@ -9127,7 +13790,6 @@ Function Get-MsiDatabaseRegistryKeys() {
     }
     
 }
-
 #Usage Below
 #(Get-MsiDatabaseProperties -FilePath D:\abc.msi).ProductCode
 '@
@@ -9137,5 +13799,109 @@ $script |Out-File "$env:ProgramFiles\PowerShell\7\Modules\Get-MsiDatabaseRegistr
 }
 
 #https://learn-powershell.net/2012/11/02/powershell-and-wpf-stackpanel/
-
 #https://learn-powershell.net/2012/10/14/powershell-and-wpf-writing-data-to-a-ui-from-a-different-runspace/
+
+function func_Start-PSPester2 {
+<#
+.SYNOPSIS
+    Prepares a PowerShell repository clone for running its test suite.
+.DESCRIPTION
+    This script automates the setup required to run the PowerShell repository's
+    tests. It checks for prerequisites, installs the .NET SDK and necessary
+    PowerShell modules (including Pester), and then runs the Pester tests using
+    the repository's build module.
+.NOTES
+    Run this script from the root of your cloned PowerShell repository.
+    It is recommended to run PowerShell as an administrator on Windows.
+#>
+
+[CmdletBinding()]
+param(
+    # Skip building PowerShell before running tests. Tests may fail if the
+    # build is required (most integration tests need a fresh build).
+    [switch]$SkipBuild,
+
+    # Additional parameters to pass to Start-PSPester (e.g., -Tests, -Tag, -ExcludeTag).
+    [Parameter(ValueFromRemainingArguments)]
+    [string[]]$PesterArgs
+)
+
+
+func_git.portable
+func_tar
+refreshenv
+
+cd 'c:\'
+git.exe clone 'https://github.com/PowerShell/PowerShell.git'
+cd PowerShell
+
+
+$ErrorActionPreference = 'Stop'
+
+function Write-Step {
+    param([string]$Message)
+    Write-Host "`n=== $Message ===" -ForegroundColor Cyan
+}
+
+function Test-Command {
+    param([string]$Command)
+    return [bool](Get-Command $Command -ErrorAction SilentlyContinue)
+}
+
+# --- 1. Verify we are in the repository root ---
+Write-Step "Verifying repository root"
+if (-not (Test-Path '.\build.psm1')) {
+    throw "Could not find 'build.psm1'. Please run this script from the root of the PowerShell repository."
+}
+Write-Host "Repository root detected." -ForegroundColor Green
+
+# --- 2. Check prerequisites ---
+Write-Step "Checking prerequisites"
+
+if (-not (Test-Command 'git')) {
+    throw "Git is not installed or not in PATH. Please install Git first."
+}
+Write-Host "Git found." -ForegroundColor Green
+
+if (-not (Test-Command 'dotnet')) {
+    Write-Warning "dotnet CLI not found. It will be installed by Start-PSBootstrap."
+} else {
+    Write-Host "dotnet CLI found." -ForegroundColor Green
+}
+
+# --- 3. Bootstrap the build environment ---
+Write-Step "Bootstrapping build environment"
+Write-Host "Importing build.psm1 ..."
+Import-Module .\build.psm1 -Force
+
+Write-Host "Running Start-PSBootstrap to install the .NET SDK and other dependencies ..."
+Start-PSBootstrap -Scenario Dotnet -Force
+Write-Host "Bootstrap complete." -ForegroundColor Green
+
+# --- 4. Build PowerShell (unless skipped) ---
+if (-not $SkipBuild) {
+    Write-Step "Building PowerShell (recommended for accurate test results)"
+    # -UseNuGetOrg is required because the private feed needs authentication.
+    Start-PSBuild -Clean -PSModuleRestore -UseNuGetOrg
+    Write-Host "Build complete." -ForegroundColor Green
+} else {
+    Write-Warning "Skipping build. Some tests may fail if they require the freshly built pwsh."
+}
+
+# --- 5. Restore Pester ---
+Write-Step "Restoring the correct Pester version"
+# Restore-PSPester downloads the Pester version required by the repository.
+Restore-PSPester
+Write-Host "Pester restored." -ForegroundColor Green
+
+# --- 6. Run the tests ---
+Write-Step "Running Pester tests"
+if ($PesterArgs.Count -gt 0) {
+    Write-Host "Passing additional arguments to Start-PSPester: $PesterArgs"
+    Start-PSPester @PesterArgs
+} else {
+    Start-PSPester
+}
+
+Write-Host "`nTest run finished." -ForegroundColor Cyan
+}
