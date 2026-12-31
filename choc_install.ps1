@@ -495,19 +495,23 @@ foreach ($varName in @('MethodDefinition2', 'MethodDefinition', 'BuffPtr', 'info
 
     if(!($args[1] -eq '/q') -and !($args[2] -eq '/q')) {
 $script = @'
-[Console]::WriteLine('Installed Software:');
-$d = [DateTime]::Now.ToString('yyyyMMdd');
-$pf = [Environment]::GetFolderPath('ProgramFiles');
-$pd = [Environment]::GetFolderPath('CommonApplicationData');
-$ps = [Diagnostics.FileVersionInfo]::GetVersionInfo([IO.Path]::Combine($pf,'PowerShell\7\pwsh.exe'));
-$7z = [Diagnostics.FileVersionInfo]::GetVersionInfo([IO.Path]::Combine($pf,'7-zip\7z.exe'));
-$choco = [Diagnostics.FileVersionInfo]::GetVersionInfo([IO.Path]::Combine($pd,'chocolatey\choco.exe'));
-$inf = @();
-$inf += [PSCustomObject]@{DisplayName='7-Zip (Console only)';DisplayVersion=$7z.ProductVersionRaw;Publisher='Igor Pavlov';InstallDate=$d};
-$inf += [PSCustomObject]@{DisplayName='Microsoft .NET Framework 4.8';DisplayVersion='4.8.03761';Publisher='Microsoft Corporation';InstallDate=$d};
-$inf += [PSCustomObject]@{DisplayName='PowerShell 7-x64';DisplayVersion=$ps.ProductVersionRaw;Publisher='Microsoft Corporation';InstallDate=$d};
-$inf += [PSCustomObject]@{DisplayName='Chocolatey';DisplayVersion=$choco.ProductVersionRaw;Publisher='Chocolatey Software, Inc.';InstallDate=$d};
-$inf += [PSCustomObject]@{DisplayName='ConEmu 230724.x64';DisplayVersion='11.230+.7240';Publisher='ConEmu-Maximus5';InstallDate=$d};
+[Console]::WriteLine('Installed Software:')
+$d  = [DateTime]::Now.ToString('yyyyMMdd')
+$pf = [Environment]::GetFolderPath('ProgramFiles')
+$pd = [Environment]::GetFolderPath('CommonApplicationData')
+
+$targets = @(
+    @{ Path = [IO.Path]::Combine($pf, '7-zip\7z.exe'); Suffix = ' ( Console only )' }
+    @{ Path = 'C:\windows\Microsoft.NET\Framework64\v4.0.30319\clr.dll'; Suffix = '' }
+    @{ Path = [IO.Path]::Combine($pf, 'PowerShell\7\pwsh.exe'); Suffix = '' }
+    @{ Path = [IO.Path]::Combine($pd, 'chocolatey\choco.exe'); Suffix = '' }
+    @{ Path = 'C:\ConEmu\Conemu64.exe'; Suffix = '' }
+    @{ Path = 'C:\windows\system32\WindowsPowerShell\v1.0\SharpSevenZip.dll'; Suffix = '' }
+)
+
+$inf = foreach ($t in $targets) {
+    $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($t.Path)
+    [PSCustomObject]@{ DisplayName    = """$($v.ProductName)$($t.Suffix)"""; DisplayVersion = $v.ProductVersionRaw; Publisher  = $v.CompanyName; InstallDate    = $d }}
 $inf
 '@
 
@@ -598,7 +602,7 @@ $inf
 
     <# do not use chocolatey's builtin powershell host #>
 #    while(!(Test-path "$env:systemroot\\system32\\ucrtbase_clr0400.dll") ) {start-Sleep 0.25}
-    while(!(Test-path "$env:systemroot\\system\\msvcr120_clr0400.dll") ) {start-Sleep 0.25}
+    while(!(Test-path "$env:systemroot\\system\\vcruntime140_clr0400.dll") ) {start-Sleep 0.25}
     foreach ($f in [IO.Directory]::GetFiles("$env:SystemRoot\system",'*_clr0400.dll')) { [IO.File]::Move($f, "$env:SystemRoot\syswow64\$([IO.Path]::GetFileName($f))", $true) }
     [IO.File]::Move("$env:SystemRoot\system\aspnet_counters.dll", "$env:SystemRoot\syswow64\aspnet_counters.dll", $true)
     foreach ($f in [IO.Directory]::GetFiles("$env:SystemRoot\system64",'*')) { [IO.File]::Move($f, "$env:SystemRoot\system32\$([IO.Path]::GetFileName($f))", $true) }
@@ -915,7 +919,6 @@ dWKuh+vy1dneVrOfzM4UKLkNl2BcEkxY5NM9g0lFWJc1aRqoR+pWxnmrEthngYTffwk8lOa4JiwgvT2z
     $store=[System.Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine'); $store
 
     $store.Open('ReadWrite');  $store.Add($C);   $store.Close()
-
 
 #    Start-Process $env:systemroot\Microsoft.NET\Framework64\v4.0.30319\ngen.exe -NoNewWindow -Wait -ArgumentList  "eqi"
 #    Start-Process $env:systemroot\Microsoft.NET\Framework\v4.0.30319\ngen.exe -NoNewWindow -Wait -ArgumentList "eqi"
