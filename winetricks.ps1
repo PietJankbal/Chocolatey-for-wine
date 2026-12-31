@@ -29,7 +29,7 @@ else                 {$cachedir = [System.IO.Path]::Combine( "$([Environment]::G
     "dlls","dotnet481", "experimental dotnet481 install (includes System.Runtime.WindowsRuntime.dll)",
     "dlls","dshow", "directshow dlls: amstream.dll,qasf.dll,qcap.dll,qdvd.dll,qedit.dll,quartz.dll",
 #   "dlls","dxvk1103", "dxvk 1.10.3, latest compatible with Kepler (Nvidia GT 470) ??? )",
-    "dlls","dxvk-sarek-1141", "dxvk compatible with older GPU's like Kepler Nvidia GT 470 )",
+    "dlls","dxvk-sarek", "dxvk compatible with older GPU's like Kepler Nvidia GT 470 )",
     "dlls","dxvk271", "dxvk 2.7.1",
     "dlls","expand", "native expand.exe, it's renamed to expnd_.exe to not interfere with wine's expand",
     "dlls","findstr", "findstr.exe",
@@ -57,11 +57,12 @@ else                 {$cachedir = [System.IO.Path]::Combine( "$([Environment]::G
     "dlls","sspicli", "dangerzone, only for testing, might break things, only use on a per app base (sspicli.dll)",
     "dlls","tar", "tar.exe (bsdtar actually)",
     "dlls","uianimation", "uianimation.dll",
+    "dlls","ucrtbase", "ucrtbase.dll",
     "dlls","uiautomationcore", "uiautomationcore.dll",
     "dlls","uiribbon", "uiribbon.dll",
     "dlls","urlmon", "urlmon.dll",
     "dlls","uxtheme", "uxtheme.dll",
-    "dlls","vcrun2019", "vcredist2019 (concrt140.dll, msvcp140.dll, msvcp140_1.dll, msvcp140_2.dll, vcruntime140.dll, vcruntime140_1.dll, ucrtbase.dll)",
+#   "dlls","vcrun2019", "vcredist2019 (concrt140.dll, msvcp140.dll, msvcp140_1.dll, msvcp140_2.dll, vcruntime140.dll, vcruntime140_1.dll, ucrtbase.dll)",
     "dlls","vcrun2022", "vcredist2022 (concrt140.dll, msvcp140.dll, msvcp140_1.dll, msvcp140_2.dll, vcruntime140.dll, vcruntime140_1.dll, ucrtbase.dll)",
     "dlls","windowscodecs", "windowscodecs.dll",
     "dlls","wbemdisp", "wbemdisp.dll",
@@ -80,6 +81,7 @@ else                 {$cachedir = [System.IO.Path]::Combine( "$([Environment]::G
     "misc","d3d11_silk_cube","spinning cube in d3d11 using Silk",
     "misc","d3d12_silk_cube","spinning cube in d3d12 using Silk",
     "misc","embed-exe-in-psscript", "codesnippets from around the internet: samplescript howto embed and run an exe into a powershell-scripts (vkcube.exe); might trigger a viruswarning (!) but is really harmless",
+    "misc","Expand-WmfCab", "Extract files from msu package",
 #   "misc","GE-Proton","Install bunch of dlls from GE-Proton",
     "misc","Get-PEHeader", "codesnippets from around the internet: add Get-PEHeader to cmdlets, handy to explore dlls imports/exports",
     "misc","Get-MsiDatabaseProperties", "This function retrieves properties from a Windows Installer MSI database",
@@ -163,6 +165,8 @@ function w_download_to2
          wget2 --restrict-file-names=nocontrol <# do not escape any character #> --header "Range: bytes=0-$range" "$w_url" -P "$env:Temp\\$dldir"; quit?('wget2')
         }
 }
+
+function check_msdelta { if (![System.IO.File]::Exists("$env:SystemRoot\system32\win10_msdelta\x86_microsoft-windows-servicingstack_31bf3856ad364e35_10.0.15063.2403_none_5d17d734b722845f\msdelta.dll")) {install_msdelta} }
 
 function check_msu_sanity <# some sanity checks before extracting from msu, like if dlls needed for expansion and the msu are present etc. #>
 {
@@ -266,16 +270,40 @@ function check_aik_sanity3 <# some sanity checks to see if cached files from win
             $tailStream.CopyTo($merged)
             $headStream.Dispose();$tailStream.Dispose();
 
-            $null = [System.Reflection.Assembly]::LoadFrom( [System.IO.Path]::Combine( $env:SystemRoot, 'System32\WindowsPowerShell\v1.0\SevenZipExtractor.dll' ) )
+            $dllDir = [IO.Path]::Combine($env:SystemRoot, 'System32\WindowsPowerShell\v1.0')
+            $null = [System.Reflection.Assembly]::LoadFrom([IO.Path]::Combine($dllDir, 'SharpSevenZip.dll'))
 
-            $szExtractor = [SevenZipExtractor.ArchiveFile]::new($merged, 'udf')
+            # SharpSevenZip also needs the native 7z.dll, matching the bitness of the process
+            $arch = if ([Environment]::Is64BitProcess) { 'x64' } else { 'x86' }
+            $sevenZip = @(
+                [IO.Path]::Combine($dllDir, $arch, '7z.dll')
+                [IO.Path]::Combine($dllDir, '7z.dll')
+                [IO.Path]::Combine($env:ProgramFiles, '7-Zip\7z.dll')
+            ) | Where-Object { [IO.File]::Exists($_) } | Select-Object -First 1
+            if (!$sevenZip) { throw "Native 7z.dll ($arch) not found" }
+            [SharpSevenZip.SharpSevenZipBase]::SetLibraryPath($sevenZip)
+
+            $null = [IO.Directory]::CreateDirectory([IO.Path]::Combine($cachedir, 'aik70'))
+
+            # Outer archive: the ISO (UDF)
+            $merged.Position = 0
+            $isoExtractor = [SharpSevenZip.SharpSevenZipExtractor]::new($merged, $true, [SharpSevenZip.InArchiveFormat]::Udf)
             $memStream = [System.IO.MemoryStream]::new()
-            $szExtractor.Entries[70].Extract($memStream)
-            $memStream.Position=0
-            $newExtractor = [SevenZipExtractor.ArchiveFile]::new( $memStream,'cab' )
-            $newExtractor.Entries[0].Extract("$cachedir\aik70\F1_WINPE.WIM")
-            $newExtractor.Entries[2].Extract("$cachedir\aik70\F3_WINPE.WIM")
-            $memStream.Dispose();$merged.Dispose();$szExtractor.Dispose();$newExtractor.Dispose();
+            try { $isoExtractor.ExtractFile(70, $memStream) } 
+            catch { if ($_.Exception.Message -notmatch 'Data error') { throw } <# Ignore only the data error; rethrow anything else #> }
+           
+            # Inner archive: the CAB
+            $memStream.Position = 0
+            $cabExtractor = [SharpSevenZip.SharpSevenZipExtractor]::new($memStream, $true, [SharpSevenZip.InArchiveFormat]::Cab)
+
+            foreach ($item in @(@(0, 'F1_WINPE.WIM'), @(2, 'F3_WINPE.WIM'))) {
+                $outStream = [IO.File]::Create([IO.Path]::Combine($cachedir, 'aik70', $item[1]))
+                try     { $cabExtractor.ExtractFile([int]$item[0], $outStream) }
+                finally { $outStream.Dispose() }
+            }
+
+            $cabExtractor.Dispose(); $isoExtractor.Dispose()
+            $memStream.Dispose(); $merged.Dispose()
             
             break;
         }
@@ -1430,6 +1458,8 @@ function deprecated_func_msdelta <#  msdelta and dpx from windows 10 #>
 
 function func_msdelta <#  msdelta and dpx from windows 10 #>
 {
+    install_msdelta; return
+    
     $url = "https://catalog.s.download.windowsupdate.com/c/msdownload/update/software/secu/2020/06/windows10.0-kb4562250-x64_1bd7a4adc1c6a3a54ca512626874cbce6b5c7146.msu"
     $cab = "Windows10.0-KB4562250-x64.cab"
     $sourcefile = @('msdelta.dll','dpx.dll')
@@ -1452,6 +1482,651 @@ function func_msdelta <#  msdelta and dpx from windows 10 #>
     }
 } <# end msdelta #>
 
+function func_Expand-WmfCab {
+    install_msdelta
+    [System.IO.File]::ReadAllText([System.IO.Path]::Combine($env:ProgramData, "Chocolatey-for-wine", "winetricks.ps1")).Split('<# Expand-WmfCab-marker-line #>', 4)[2] |Out-File ( New-Item -Path $env:ProgramFiles\Powershell\7\Modules\Expand-WmfCab\Expand-WmfCab.psm1 -Force )
+}
+
+<# Expand-WmfCab-marker-line #>
+function Expand-WmfCab
+{
+# Expand-WmfCab.ps1 (URL | -Cab CABFILE) OUTDIR [REGEX [FILENAME]] [-CabName <wildcard>] [-SharpSevenZipDll <path>]
+#                [-SevenZipDll <path>] [-MsDeltaDll <path>] [-MaxBytes <n|nKB|nMB|nGB>] [-List]
+#                | -Help
+# Run directly, no dot-sourcing needed:
+#   pwsh -File .\Expand-WmfCab.ps1 <url> .\out -FileName a.dll
+#
+# Downloads a Windows update .msu into memory and pulls the update .cab out of it in memory
+# (or, with -Cab, opens an update .cab that is already on disk). If that cab holds nested
+# Cab_N_for_KB....cab files (newer updates), each of them is processed in turn, in memory. Then
+# reads _manifest_.cix.xml and the needed PA30 delta blobs from that cab in memory (Microsoft
+# "express" layout), rebuilds the selected files with msdelta.dll and writes ONLY those files
+# to OUTDIR\component\file. Every rebuilt file is checked against the hash (SHA1, SHA256, ...) in the index.
+#
+# Archive access is done with SharpSevenZip.dll (managed wrapper) + 7z.dll (native 7-Zip library).
+
+[CmdletBinding(DefaultParameterSetName = 'Download')]
+param(
+    # URL of the .msu to download, e.g. https://catalog.s.download.windowsupdate.com/.../windows10.0-kb4562250-x64_<hash>.msu
+    # This is the default: the msu is downloaded and the update cab is extracted from it.
+    # Mutually exclusive with -Cab.
+    [Parameter(ParameterSetName = 'Download', Mandatory, Position = 0)]
+    [string]$Url,
+
+    # Path of an update .cab that is already on disk; nothing is downloaded. Mutually exclusive with -Url.
+    [Parameter(ParameterSetName = 'Disk', Mandatory)]
+    [ValidateScript({ Test-Path -LiteralPath $_ -PathType Leaf })]
+    [string]$Cab,
+
+    [Parameter(ParameterSetName = 'Download', Mandatory, Position = 1)]
+    [Parameter(ParameterSetName = 'Disk', Mandatory, Position = 1)]
+    [string]$OutDirectory,
+
+    # Show usage information and exit.
+    [Parameter(ParameterSetName = 'Help', Mandatory)]
+    [Alias('h')]
+    [switch]$Help,
+
+    # Regex (case-insensitive, unanchored) matched against the component folder name or the full
+    # "component\file" path of each file in the manifest. This is NOT the file name filter: use -FileName for that.
+    [Parameter(Position = 2)]
+    [string]$Regex = '.',
+
+    # Optional wildcard(s) matched against the file name only, e.g. 'a.dll' or '*.resources.dll'.
+    # Several can be given, comma-separated: -FileName 'webdings.ttf','arial.ttf'
+    [Parameter(Position = 3)]
+    [string[]]$FileName,
+
+    # Optional wildcard for the cab inside the msu. Default: the largest .cab (excluding
+    # WSUSSCAN.cab) whose name contains the KB number found in the URL. Only with -Url.
+    [Parameter(ParameterSetName = 'Download')]
+    [string]$CabName,
+
+    # List the files described by _manifest_.cix.xml (honouring -Regex / -FileName) and exit,
+    # without rebuilding or writing anything. Needs no msdelta.dll.
+    [switch]$List,
+
+    # Only download the first N bytes of the msu, e.g. 123456, 200KB, 50MB, 1GB. Default: everything. Only with -Url.
+    [Parameter(ParameterSetName = 'Download')]
+    [string]$MaxBytes,
+
+    # Managed SharpSevenZip.dll (lives next to the old SevenZipExtractor.dll).
+    [Alias('SevenZipExtractorDll')]
+    [string]$SharpSevenZipDll = (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\SharpSevenZip.dll'),
+    # Native 7-Zip library (64-bit) that SharpSevenZip drives.
+    [string]$SevenZipDll = (Join-Path $env:ProgramFiles '7-Zip\7z.dll'),
+    # msdelta.dll to load. Pass another path to override, e.g. C:\windows\system32\extracted\msdelta.dll
+    [string]$MsDeltaDll = (Join-Path $env:SystemRoot 'System32\win10_msdelta\amd64_microsoft-windows-servicingstack_31bf3856ad364e35_10.0.15063.2403_none_b93672b86f7ff595\msdelta.dll')
+)
+
+if ($Help) {
+    @'
+Expand-WmfCab.ps1 - rebuild selected files from a Windows update (.msu / .cab), mostly in memory
+
+USAGE
+  Expand-WmfCab.ps1 <Url>  <OutDirectory> [<Regex> [<FileName>]] [options]
+  Expand-WmfCab.ps1 -Cab <CabFile> <OutDirectory> [<Regex> [<FileName>]] [options]
+  Expand-WmfCab.ps1 -Help
+
+  Without -Cab, the .msu at <Url> is downloaded into memory and the update .cab is
+  extracted from it in memory. With -Cab, an update .cab that is already on disk is used and
+  nothing is downloaded. -Url and -Cab are mutually exclusive.
+
+  The cab's _manifest_.cix.xml and the PA30 delta blobs are read in memory and the selected
+  files are rebuilt with msdelta.dll. Only the selected files are written to disk, as
+  <OutDirectory>\<component>\<file>. Each file is checked against the hash (SHA1, SHA256, ...)
+  from the manifest. If the update cab holds nested Cab_N_for_KB....cab files (newer updates),
+  each of them is processed in turn.
+
+ARGUMENTS
+  Url            URL of the .msu to download (position 0).
+  -Cab           Path of an update .cab on disk, instead of -Url.
+  OutDirectory   Where the rebuilt files are written (position 1).
+  Regex          Case-insensitive, unanchored regex matched against the component folder name
+                 or the full "component\file" path (position 2). Default: '.' (everything).
+                 It does NOT filter on the file name alone; use -FileName for that.
+  -FileName      Wildcard(s) matched against the file name only, e.g. 'kernel32.dll' or
+                 '*.resources.dll' (position 3). Several can be given, comma-separated:
+                 -FileName 'webdings.ttf','arial.ttf'
+
+OPTIONS
+  -List          List the matching files (name, size, blob, type, cab; tab-separated) and exit.
+                 Nothing is rebuilt or written, and msdelta.dll is not needed.
+  -MaxBytes      Only download the first N bytes of the msu: 123456, 200KB, 50MB, 1GB.
+                 Only with -Url. Useful only if the data you need is near the start.
+  -CabName       Wildcard for the cab inside the msu. Default: the largest .cab (not
+                 WSUSSCAN.cab) whose name contains the KB number found in the URL. Only with -Url.
+  -MsDeltaDll    msdelta.dll to load.
+                 Default: %SystemRoot%\System32\win10_msdelta\amd64_microsoft-windows-servicingstack_31bf3856ad364e35_10.0.15063.2403_none_b93672b86f7ff595\msdelta.dll
+  -SharpSevenZipDll
+                 Managed SharpSevenZip.dll (alias: -SevenZipExtractorDll).
+                 Default: %SystemRoot%\System32\WindowsPowerShell\v1.0\SharpSevenZip.dll
+  -SevenZipDll   Native 7z.dll (64-bit). Default: %ProgramFiles%\7-Zip\7z.dll
+  -Help, -h      Show this text.
+
+EXAMPLES
+  # one file from an msu (all components that contain it)
+  .\Expand-WmfCab.ps1 $url .\out -FileName 'a.dll'
+
+  # one file from one component, from a cab on disk
+  .\Expand-WmfCab.ps1 -Cab C:\temp\Windows10.0-KB4052232-x64.cab C:\out 'wow64_microsoft-windows-kernel32_.*10\.0\.10586\.589' -FileName 'kernel32.dll'
+
+  # several files
+  .\Expand-WmfCab.ps1 $url .\out -FileName 'webdings.ttf','arial.ttf'
+
+  # see what is in the update first
+  .\Expand-WmfCab.ps1 $url .\out -List -FileName '*.ttf'
+
+NOTES
+  - Exit code is non-zero if nothing matched or any file failed to rebuild.
+  - The whole msu and update cab are held in memory (a .NET MemoryStream is limited to 2 GB);
+    for big updates use -Cab with a cab you extracted once.
+  - msdelta.dll is unloaded again when the script ends, so the file can be deleted afterwards.
+'@
+    return
+}
+
+if (-not ('WmfExtractNative' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+
+public static class WmfExtractNative
+{
+    [StructLayout(LayoutKind.Sequential)]
+    public struct DeltaInput { public IntPtr Start; public UIntPtr Size; public int Editable; }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct DeltaOutput { public IntPtr Start; public UIntPtr Size; }
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi, SetLastError = true)]
+    public delegate bool ApplyDeltaBFn(long applyFlags, DeltaInput source, DeltaInput delta, out DeltaOutput target);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    public delegate bool DeltaFreeFn(IntPtr memory);
+
+    static ApplyDeltaBFn applyDeltaB;
+    static DeltaFreeFn deltaFree;
+    static IntPtr module = IntPtr.Zero;
+
+    // Loads msdelta.dll from an explicit path and binds ApplyDeltaB / DeltaFree from it.
+    public static void Load(string path)
+    {
+        if (applyDeltaB != null) return;
+        module = NativeLibrary.Load(path);
+        applyDeltaB = Marshal.GetDelegateForFunctionPointer<ApplyDeltaBFn>(NativeLibrary.GetExport(module, "ApplyDeltaB"));
+        deltaFree = Marshal.GetDelegateForFunctionPointer<DeltaFreeFn>(NativeLibrary.GetExport(module, "DeltaFree"));
+    }
+
+    // Releases msdelta.dll so the file is no longer locked.
+    public static void Unload()
+    {
+        applyDeltaB = null;
+        deltaFree = null;
+        if (module != IntPtr.Zero) { NativeLibrary.Free(module); module = IntPtr.Zero; }
+    }
+
+    // Applies one PA30 delta to a basis (empty for self-contained blobs).
+    public static byte[] ApplyDelta(byte[] basis, byte[] delta)
+    {
+        if (basis == null) basis = new byte[0];
+        GCHandle basisHandle = GCHandle.Alloc(basis, GCHandleType.Pinned), deltaHandle = GCHandle.Alloc(delta, GCHandleType.Pinned);
+        try
+        {
+            DeltaInput source = new DeltaInput { Start = basis.Length > 0 ? basisHandle.AddrOfPinnedObject() : IntPtr.Zero, Size = (UIntPtr)basis.Length };
+            DeltaInput patch = new DeltaInput { Start = deltaHandle.AddrOfPinnedObject(), Size = (UIntPtr)delta.Length };
+            DeltaOutput target;
+            if (!applyDeltaB(0, source, patch, out target))
+                throw new IOException("ApplyDeltaB failed, error " + Marshal.GetLastWin32Error());
+            byte[] result = new byte[(int)target.Size];
+            Marshal.Copy(target.Start, result, 0, result.Length);
+            deltaFree(target.Start);
+            return result;
+        }
+        finally { basisHandle.Free(); deltaHandle.Free(); }
+    }
+}
+'@
+}
+
+if (-not $List) {
+    if (-not (Test-Path -LiteralPath $MsDeltaDll)) { throw "msdelta.dll not found at '$MsDeltaDll'." }
+    [WmfExtractNative]::Load($MsDeltaDll)
+}
+if (-not ('SharpSevenZip.SharpSevenZipExtractor' -as [type])) { Add-Type -Path $SharpSevenZipDll }
+# Tell SharpSevenZip which native 7z.dll to use (otherwise it looks in <its own folder>\x64\7z.dll).
+if (-not (Test-Path -LiteralPath $SevenZipDll)) { throw "7z.dll not found at '$SevenZipDll'." }
+[SharpSevenZip.SharpSevenZipBase]::SetLibraryPath($SevenZipDll)
+
+# All shared state lives in this one object. Functions change its properties, so it works
+# the same whether this code runs as a script file, inside a function, or from a wrapper
+# (variables assigned with the script-scope prefix would not).
+$state = @{
+    FilesById     = @{}      # current express cab: manifest file id -> <File> element
+    RebuiltById   = @{}      # current express cab: file id -> rebuilt bytes
+    CabEntries    = $null    # current express cab: entry name -> ArchiveFileInfo
+    Extractor     = $null    # current express cab: the SharpSevenZipExtractor that owns CabEntries
+    ManifestFound = $false
+    Written       = 0
+    Failed        = 0
+    Listed        = 0
+    TotalFiles    = 0
+}
+$msuStream = $msu = $cabStream = $cabArchive = $null
+
+# Select the files: component folder must match -Regex, file name must match -FileName
+$wanted = [regex]::new($Regex, [Text.RegularExpressions.RegexOptions]::IgnoreCase)
+# With "pwsh -File", 'a,b' arrives as one string, so split on commas ourselves.
+$fileNamePatterns = @($FileName | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+function Test-Wanted([string]$Name) {
+    $separator = $Name.IndexOf('\')
+    if ($separator -lt 0) { return $false }
+    # -Regex may match the component folder or the full "component\file" path
+    if (-not ($wanted.IsMatch($Name.Substring(0, $separator)) -or $wanted.IsMatch($Name))) { return $false }
+    if ($fileNamePatterns.Count -gt 0) {
+        $leaf = $Name.Substring($Name.LastIndexOf('\') + 1)
+        foreach ($pattern in $fileNamePatterns) { if ($leaf -like $pattern) { return $true } }
+        return $false
+    }
+    return $true
+}
+
+# A memory stream pre-sized for an archive entry, so a big entry is not copied while the stream grows.
+function New-EntryMemory($Entry) {
+    $size = [long]$Entry.Size
+    if ($size -gt 2147483591) {
+        throw "$($Entry.FileName) is $([math]::Round($size / 1GB, 2)) GB, too large for an in-memory stream (2 GB limit)."
+    }
+    return [IO.MemoryStream]::new([int]$size)
+}
+
+# Extracts one archive entry into memory; returns the bytes.
+function Get-EntryBytes($Extractor, $Entry) {
+    $memory = New-EntryMemory $Entry
+    $Extractor.ExtractFile([int]$Entry.Index, $memory)
+    return , $memory.ToArray()      # ToArray also works if the stream was closed by 7z
+}
+
+# Extracts one archive entry into memory; returns a readable, seekable stream over it.
+function Get-EntryStream($Extractor, $Entry, [switch]$AllowPartial) {
+    $memory = New-EntryMemory $Entry
+    try { $Extractor.ExtractFile([int]$Entry.Index, $memory) }
+    catch {
+        # With a truncated download 7z can fail at the end but still have written the first part
+        if (-not $AllowPartial -or $memory.Length -eq 0) { throw }
+        Write-Warning "Only part of $($Entry.FileName) could be extracted ($($memory.Length) bytes): $($_.Exception.Message)"
+    }
+    return , [IO.MemoryStream]::new($memory.GetBuffer(), 0, [int]$memory.Length)
+}
+
+# Reads one blob out of the in-memory cab.
+function Get-Blob([string]$Name) {
+    if (-not $state.CabEntries.ContainsKey($Name)) {
+        throw "Blob '$Name' is not in the cab (PSF-based update? its data may live in a separate .psf file)."
+    }
+    return , (Get-EntryBytes $state.Extractor $state.CabEntries[$Name])
+}
+
+# Rebuilds the file with the given index id (following its basis chain) and verifies its hash.
+function Rebuild([string]$Id) {
+    if ($state.RebuiltById.ContainsKey($Id)) { return , $state.RebuiltById[$Id] }
+    $file = $state.FilesById[$Id]
+    if (-not $file) { throw "File id $Id is not in this cab's manifest (basis in another cab?)" }
+    $delta  = $file['Delta']
+    $source = $delta['Source']
+    $basis  = $delta['Basis']
+
+    if (-not $source) {
+        # <Delta><Basis file="N"/></Delta> with no Source: the file is identical to its basis
+        # (the hash check below confirms it).
+        if (-not $basis) { throw "The manifest has neither Source nor Basis for $($file.GetAttribute('name'))" }
+        $content = Rebuild $basis.GetAttribute('file')
+    }
+    elseif ($source.GetAttribute('type') -eq 'RAW') {
+        $content = Get-Blob $source.GetAttribute('name')
+    }
+    else {
+        $blob = Get-Blob $source.GetAttribute('name')
+        # Assign the empty array first: "$x = if (...) { empty array }" would unroll it to $null.
+        $basisBytes = [byte[]]::new(0)
+        if ($basis) { $basisBytes = Rebuild $basis.GetAttribute('file') }
+        $content = [WmfExtractNative]::ApplyDelta($basisBytes, $blob)
+    }
+
+    # The manifest says which algorithm it uses (older cabs: SHA1, newer ones: SHA256)
+    $hashNode = $file['Hash']
+    $algName  = ($hashNode.GetAttribute('alg') -replace '[-\s]', '').ToUpperInvariant()
+    $hasher = switch ($algName) {
+        'SHA1'   { [Security.Cryptography.SHA1]::Create() }
+        'SHA256' { [Security.Cryptography.SHA256]::Create() }
+        'SHA384' { [Security.Cryptography.SHA384]::Create() }
+        'SHA512' { [Security.Cryptography.SHA512]::Create() }
+        'MD5'    { [Security.Cryptography.MD5]::Create() }
+        default  { throw "Unsupported hash algorithm '$($hashNode.GetAttribute('alg'))' for $($file.GetAttribute('name'))" }
+    }
+    try { $actual = [BitConverter]::ToString($hasher.ComputeHash($content)).Replace('-', '') }
+    finally { $hasher.Dispose() }
+    if ($hashNode.GetAttribute('value') -ne $actual) {   # -ne is case-insensitive for strings
+        throw "$algName mismatch for $($file.GetAttribute('name'))"
+    }
+    $state.RebuiltById[$Id] = $content
+    return , $content
+}
+
+# Processes one express-layout cab (blobs + _manifest_.cix.xml): lists or rebuilds the selected files.
+# Sets $state.ManifestFound to $false (and does nothing else) if the cab has no manifest.
+# Output of this function is the -List text, so it returns no value.
+function Invoke-ExpressCab($Archive, [string]$Label) {
+    $state.ManifestFound = $false
+    $state.Extractor = $Archive
+    $state.CabEntries = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($entry in $Archive.ArchiveFileData) {
+        if (-not $entry.IsDirectory) { $state.CabEntries[$entry.FileName] = $entry }
+    }
+    if (-not $state.CabEntries.ContainsKey('_manifest_.cix.xml')) { return }
+    $manifestEntry = $state.CabEntries['_manifest_.cix.xml']
+    $state.ManifestFound = $true
+
+    # Read the manifest from the cab
+    $state.FilesById   = @{}
+    $state.RebuiltById = @{}
+    $index = [Xml.XmlDocument]::new()
+    $index.Load((Get-EntryStream $Archive $manifestEntry))
+    foreach ($node in $index.DocumentElement['Files'].ChildNodes) {
+        if ($node -is [Xml.XmlElement]) { $state.FilesById[$node.GetAttribute('id')] = $node }
+    }
+    $state.TotalFiles += $state.FilesById.Count
+
+    # -List: print "name <TAB> size <TAB> blob <TAB> type <TAB> cab" for each selected file
+    if ($List) {
+        foreach ($file in ($state.FilesById.Values | Sort-Object { $_.GetAttribute('name') })) {
+            $name = $file.GetAttribute('name')
+            if (-not (Test-Wanted $name)) { continue }
+            $deltaNode  = $file['Delta']
+            $sourceNode = if ($deltaNode) { $deltaNode['Source'] } else { $null }
+            $blobName   = if ($sourceNode) { $sourceNode.GetAttribute('name') } else { '' }
+            $basisNode  = if ($deltaNode) { $deltaNode['Basis'] } else { $null }
+            $blobType   = if ($sourceNode) { $sourceNode.GetAttribute('type') }
+                          elseif ($basisNode) { 'same-as-basis:' + $basisNode.GetAttribute('file') }
+                          else { '(no delta)' }
+            "{0}`t{1}`t{2}`t{3}`t{4}" -f $name, $file.GetAttribute('length'), $blobName, $blobType, $Label
+            $state.Listed++
+        }
+        return
+    }
+
+    # Rebuild (in memory) and write only the selected files
+    foreach ($entry in $state.FilesById.GetEnumerator()) {
+        $name = $entry.Value.GetAttribute('name')
+        if (-not (Test-Wanted $name)) { continue }
+        try {
+            $content = [byte[]](Rebuild $entry.Key)
+            $target  = Join-Path $OutDirectory $name.Replace('\', [IO.Path]::DirectorySeparatorChar)
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+            [IO.File]::WriteAllBytes($target, $content)
+            $state.Written++
+        }
+        catch {
+            [Console]::Error.WriteLine("FAILED ${name} ($Label): $($_.Exception.Message)")
+            $state.Failed++
+        }
+    }
+}
+
+try {
+    if ($PSCmdlet.ParameterSetName -eq 'Download') {
+        # 1. Download the msu (or only its first N bytes) into a memory stream
+        $limit = 0L
+        if ($MaxBytes) {
+            $m = [regex]::Match($MaxBytes.Trim(), '^(\d+)\s*(KB|MB|GB)?$', 'IgnoreCase')
+            if (-not $m.Success) { throw "Invalid -MaxBytes '$MaxBytes' (use e.g. 123456, 200KB, 50MB, 1GB)." }
+            $unit  = switch ($m.Groups[2].Value.ToUpperInvariant()) { 'KB' { 1KB } 'MB' { 1MB } 'GB' { 1GB } default { 1 } }
+            $limit = [long]$m.Groups[1].Value * $unit
+            if ($limit -le 0) { throw '-MaxBytes must be greater than 0.' }
+        }
+        Write-Host ("wmfextract: downloading $Url" + $(if ($limit) { " (first $limit bytes only)" }))
+        $client = [Net.Http.HttpClient]::new()
+        try {
+            $client.Timeout = [TimeSpan]::FromMinutes(60)
+            # Ask the server for just the first N bytes; the read loop below caps it anyway
+            # in case the server ignores the Range header and answers with the whole file.
+            if ($limit) { $client.DefaultRequestHeaders.Range = [Net.Http.Headers.RangeHeaderValue]::new([long]0, $limit - 1) }
+            $response = $client.GetAsync($Url, [Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+            [void]$response.EnsureSuccessStatusCode()
+            $download = $response.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+            # Pre-size the stream from Content-Length so a big msu is not copied again and again while it grows
+            $expected = $response.Content.Headers.ContentLength
+            $capacity = if ($expected) { [long]$expected } else { 0L }
+            if ($limit -and ($capacity -eq 0 -or $capacity -gt $limit)) { $capacity = $limit }
+            if ($capacity -gt 2147483591) { throw "The msu is $([math]::Round($capacity / 1GB, 2)) GB, too large for an in-memory stream (2 GB limit). Use -MaxBytes, or extract the cab to disk and use -Cab." }
+            $msuStream = [IO.MemoryStream]::new([int]$capacity)
+            if ($limit) {
+                $buffer = [byte[]]::new(81920)
+                while ($msuStream.Length -lt $limit) {
+                    $count = $download.Read($buffer, 0, [int][Math]::Min($buffer.Length, $limit - $msuStream.Length))
+                    if ($count -le 0) { break }
+                    $msuStream.Write($buffer, 0, $count)
+                }
+            }
+            else { $download.CopyTo($msuStream) }
+        }
+        finally { $client.Dispose() }
+        $msuStream.Position = 0
+        Write-Host ("wmfextract: downloaded {0:N1} MB" -f ($msuStream.Length / 1MB))
+
+        # 2. Pull the update cab out of the msu, into a second memory stream
+        #    (an .msu is a cab itself; SharpSevenZip detects the format from the signature)
+        $msu = [SharpSevenZip.SharpSevenZipExtractor]::new($msuStream)
+        $candidates = @($msu.ArchiveFileData | Where-Object { -not $_.IsDirectory -and $_.FileName -like '*.cab' -and $_.FileName -notlike '*WSUSSCAN*' })
+        if ($CabName) {
+            $cabEntry = $candidates | Where-Object { $_.FileName -like $CabName } | Select-Object -First 1
+        }
+        else {
+            $kb = [regex]::Match($Url, 'kb\d+', 'IgnoreCase').Value
+            $cabEntry = $candidates | Where-Object { -not $kb -or $_.FileName -like "*$kb*" } |
+                Sort-Object Size -Descending | Select-Object -First 1
+        }
+        if (-not $cabEntry) { throw "No matching .cab found in the msu (found: $(($msu.ArchiveFileData | ForEach-Object FileName) -join ', '))." }
+        Write-Host "wmfextract: extracting $($cabEntry.FileName) to memory"
+        $cabStream = Get-EntryStream $msu $cabEntry -AllowPartial:([bool]$limit)
+        $msu.Dispose(); $msu = $null
+        $msuStream.Dispose(); $msuStream = $null
+        [GC]::Collect()
+        $cabLabel = $cabEntry.FileName
+    }
+    else {
+        # 1+2. Use an update cab that is already on disk
+        $cabPath  = (Resolve-Path -LiteralPath $Cab).ProviderPath
+        $cabLabel = [IO.Path]::GetFileName($cabPath)
+        Write-Host "wmfextract: opening $cabPath from disk"
+        $cabStream = [IO.File]::OpenRead($cabPath)
+    }
+
+    # 3. Open the cab (from memory or disk). Older updates: it is an express cab itself.
+    $cabArchive = [SharpSevenZip.SharpSevenZipExtractor]::new($cabStream)
+    Invoke-ExpressCab $cabArchive $cabLabel
+
+    if (-not $state.ManifestFound) {
+        # Newer updates: the update cab only holds Cab_N_for_KB....cab files (plus cabinet.cablist.ini,
+        # update.mum, ...), each an express cab with its own _manifest_.cix.xml. Process them one at a
+        # time, each extracted to memory and released again before the next, to limit memory use.
+        $subCabs = @($cabArchive.ArchiveFileData | Where-Object { -not $_.IsDirectory -and $_.FileName -like '*.cab' })
+        if ($subCabs.Count -eq 0) {
+            throw "No _manifest_.cix.xml and no nested .cab files in $cabLabel; not a layout this script knows."
+        }
+        Write-Host "wmfextract: $cabLabel holds $($subCabs.Count) nested cab(s); processing them one at a time in memory"
+        foreach ($subCab in $subCabs) {
+            Write-Host ("wmfextract: opening {0} ({1:N0} MB)" -f $subCab.FileName, ([long]$subCab.Size / 1MB))
+            # Extract with the OUTER archive; Invoke-ExpressCab below switches $state.Extractor to the inner one.
+            $subStream  = Get-EntryStream $cabArchive $subCab
+            $subArchive = [SharpSevenZip.SharpSevenZipExtractor]::new($subStream)
+            try {
+                Invoke-ExpressCab $subArchive $subCab.FileName
+                if (-not $state.ManifestFound) { Write-Warning "No _manifest_.cix.xml in $($subCab.FileName); skipped." }
+            }
+            finally {
+                $state.Extractor = $null; $state.CabEntries = $null
+                $subArchive.Dispose(); $subStream.Dispose()
+                $subArchive = $subStream = $null
+                [GC]::Collect()
+            }
+        }
+    }
+
+    $written = $state.Written; $failed = $state.Failed; $listed = $state.Listed; $totalFiles = $state.TotalFiles
+    if ($List) {
+        Write-Host "wmfextract: $listed of $totalFiles files listed"
+        return
+    }
+    if ($written -eq 0 -and $failed -eq 0) {
+        throw "wmfextract: no file in the manifest(s) matched -Regex '$Regex'$(if ($fileNamePatterns) { " and -FileName '$($fileNamePatterns -join ', ')'" }). Check with -List."
+    }
+    Write-Host "wmfextract: $written files written, $failed failed"
+    if ($failed -ne 0) { throw "wmfextract: $written files written, $failed failed" }
+}
+finally {
+    foreach ($disposable in $cabArchive, $cabStream, $msu, $msuStream) { if ($disposable) { $disposable.Dispose() } }
+    # Release msdelta.dll so the file can be deleted afterwards
+    # (a session that compiled an older WmfExtractNative without Unload needs a fresh pwsh)
+    if ([WmfExtractNative].GetMethod('Unload')) { [WmfExtractNative]::Unload() }
+}
+
+# Examples:
+# $url = 'https://catalog.s.download.windowsupdate.com/c/msdownload/update/software/secu/2020/06/windows10.0-kb4562250-x64_1bd7a4adc1c6a3a54ca512626874cbce6b5c7146.msu'
+# .\Expand-WmfCab.ps1 $url .\out -FileName 'a.dll'
+# .\Expand-WmfCab.ps1 -Cab C:\temp\Windows6.1-KB3191566-x64.cab .\out -FileName 'a.dll'
+# .\Expand-WmfCab.ps1 $url .\out '^msil_' 'a.dll'
+
+}
+<# Expand-WmfCab-marker-line #>
+
+function install_msdelta
+{
+    if (![System.IO.File]::Exists(  [IO.Path]::Combine($cachedir,  'msdelta',  'msdelta.7z' ) ) ){
+
+$sevenZipDll  = "$env:Programfiles\7-zip\7z.dll"   # native 7-Zip library; adjust if yours lives elsewhere (must be 64-bit)
+#Requires -RunAsAdministrator   # needed to write into C:\windows\system32
+
+$ErrorActionPreference = 'Stop'
+
+# ---------- Settings ----------
+$url          = 'http://download.windowsupdate.com/msdownload/update/software/svpk/2011/02/windows6.1-kb976932-x64_74865ef2562006e51d7f9333b4a8d45b7a749dab.exe'
+$tailBytes    = 11MB
+$extractorDll = 'C:\windows\system32\WindowsPowerShell\v1.0\SharpSevenZip.dll'   # managed wrapper
+$cabNumber    = 1      # which valid, fully-contained CAB found in the tail to use (1 = first one; raise it if the wrong one is picked)
+$entryNumber  = 81     # 1-based position of msdelta.dll inside the CAB
+$targetName   = 'amd64_microsoft-windows-servicingstack_31bf3856ad364e35_6.1.7601.17514_none_678566b7ddea04a5/msdelta.dll'
+$outFile      = 'c:\windows\system32\extracted\msdelta.dll'
+
+if (-not ('SharpSevenZip.SharpSevenZipExtractor' -as [type])) { Add-Type -Path $extractorDll }
+[SharpSevenZip.SharpSevenZipBase]::SetLibraryPath($sevenZipDll)
+
+$msuTail = $null; $cabStream = $null; $archive = $null
+try {
+    # ---------- 1. Download the last 11 MB into a MemoryStream ----------
+    $client = [System.Net.Http.HttpClient]::new()
+    try {
+        # Total size via HEAD (the server rejects suffix ranges like "bytes=-N")
+        $head = $client.SendAsync([System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::Head, $url)).GetAwaiter().GetResult()
+        $head.EnsureSuccessStatusCode() | Out-Null
+        $total = $head.Content.Headers.ContentLength
+
+        if (-not $total) {   # fallback: request byte 0 and read Content-Range
+            $probe = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::Get, $url)
+            $probe.Headers.Range = [System.Net.Http.Headers.RangeHeaderValue]::new([Nullable[long]]0, [Nullable[long]]0)
+            $pr = $client.SendAsync($probe, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+            $pr.EnsureSuccessStatusCode() | Out-Null
+            $total = $pr.Content.Headers.ContentRange.Length
+            $pr.Dispose()
+        }
+        if (-not $total) { throw 'Could not determine the file size.' }
+
+        $start = [Math]::Max(0L, [long]$total - [long]$tailBytes)
+        $end   = [long]$total - 1
+        Write-Host ('File size {0:N0} bytes, requesting bytes {1:N0}-{2:N0}' -f $total, $start, $end)
+
+        $req = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::Get, $url)
+        $req.Headers.Range = [System.Net.Http.Headers.RangeHeaderValue]::new([Nullable[long]]$start, [Nullable[long]]$end)
+        $resp = $client.SendAsync($req, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+        $resp.EnsureSuccessStatusCode() | Out-Null
+        if ($resp.StatusCode -ne [System.Net.HttpStatusCode]::PartialContent) {
+            throw "Server ignored the Range header (HTTP $([int]$resp.StatusCode)); refusing to download the whole file."
+        }
+        $msuTail = [System.IO.MemoryStream]::new()
+        $resp.Content.CopyToAsync($msuTail).GetAwaiter().GetResult()
+        Write-Host ('Downloaded {0:N0} bytes' -f $msuTail.Length)
+    }
+    finally { $client.Dispose() }
+
+    # ---------- 2. Find the embedded CAB ("2.cab") in the tail -> new MemoryStream ----------
+    $bytes  = $msuTail.ToArray()
+    $found  = 0
+    $pos    = 0
+    $cabOff = -1; $cabLen = 0
+    while (($pos = [Array]::IndexOf($bytes, [byte]0x4D, $pos)) -ge 0) {
+        # CFHEADER: "MSCF", reserved=0, cbCabinet, reserved=0, coffFiles, reserved=0, version 1.3, cFolders, cFiles
+        if ($pos + 36 -le $bytes.Length -and
+            $bytes[$pos+1] -eq 0x53 -and $bytes[$pos+2] -eq 0x43 -and $bytes[$pos+3] -eq 0x46 -and
+            [BitConverter]::ToUInt32($bytes, $pos+4)  -eq 0 -and
+            [BitConverter]::ToUInt32($bytes, $pos+12) -eq 0 -and
+            $bytes[$pos+24] -eq 3 -and $bytes[$pos+25] -eq 1) {
+
+            $cbCabinet = [BitConverter]::ToUInt32($bytes, $pos+8)
+            $cFiles    = [BitConverter]::ToUInt16($bytes, $pos+28)
+            $fits      = ($pos + $cbCabinet) -le $bytes.Length
+            Write-Host ('  CAB signature at tail offset {0:N0}: size {1:N0}, {2} files, fully inside tail: {3}' -f $pos, $cbCabinet, $cFiles, $fits)
+            if ($fits) {
+                $found++
+                if ($found -eq $cabNumber) { $cabOff = $pos; $cabLen = [int]$cbCabinet; break }
+            }
+        }
+        $pos++
+    }
+    if ($cabOff -lt 0) {
+        throw "No complete CAB found in the last $($tailBytes/1MB) MB. Increase `$tailBytes (the CAB probably starts earlier) or change `$cabNumber."
+    }
+
+    $cabBytes = [byte[]]::new($cabLen)
+    [Array]::Copy($bytes, $cabOff, $cabBytes, 0, $cabLen)
+    $cabStream = [System.IO.MemoryStream]::new($cabBytes)
+    $bytes = $null
+    $msuTail.Dispose(); $msuTail = $null
+    Write-Host ('Extracted 2.cab: {0:N0} bytes' -f $cabStream.Length)
+
+    # ---------- 3. msdelta.dll (81st entry) -> disk ----------
+    $archive = [SharpSevenZip.SharpSevenZipExtractor]::new($cabStream)
+    $norm    = { param($n) $n.Replace('\','/') }
+    $entries = $archive.ArchiveFileData
+    $entry   = $null
+    if ($entryNumber -le $entries.Count) { $entry = $entries[$entryNumber - 1] }
+    if ($null -eq $entry -or (& $norm $entry.FileName) -ne $targetName) {
+        Write-Warning "Entry #$entryNumber is '$($entry.FileName)', not the expected name - falling back to name lookup."
+        $entry = $entries | Where-Object { (& $norm $_.FileName) -eq $targetName } | Select-Object -First 1
+        if ($null -eq $entry) { throw "$targetName not found in the CAB." }
+    }
+
+    $dir = Split-Path $outFile -Parent
+    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    if (Test-Path $outFile) { Remove-Item $outFile -Force }
+    $fs = [System.IO.File]::Open($outFile, [System.IO.FileMode]::Create, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+    try     { $archive.ExtractFile([int]$entry.Index, $fs) }
+    finally { $fs.Dispose() }
+    Write-Host ('Saved to {0} ({1:N0} bytes)' -f $outFile, (Get-Item $outFile).Length)
+}
+finally {
+    if ($archive)   { $archive.Dispose() }
+    if ($cabStream) { $cabStream.Dispose() }
+    if ($msuTail)   { $msuTail.Dispose() }
+}
+
+    # ---------- 4. And get a more recent msdelta.dll  ----------
+Expand-WmfCab "https://catalog.s.download.windowsupdate.com/c/msdownload/update/software/secu/2020/06/windows10.0-kb4562250-x64_1bd7a4adc1c6a3a54ca512626874cbce6b5c7146.msu"  "$env:Temp\msdelta" -MsDeltaDll 'C:\windows\system32\extracted\msdelta.dll' -FileName msdelta.dll
+    7z a -t7z -m0=lzma -mx=9 -mfb=64 -md=32m -ms=on "$cachedir\msdelta\msdelta.7z" "$env:Temp\msdelta\*"  ; quit?('7z')
+
+}
+    7z x "$cachedir\msdelta\msdelta.7z" -o"$env:systemroot\\system32\\win10_msdelta" -aoa ; quit?('7z')
+}
+
+
 function func_sapi <# Speech api #>
 {   
     $url = "http://download.windowsupdate.com/c/msdownload/update/software/updt/2016/11/windows10.0-kb3205436-x64_45c915e7a85a7cc7fc211022ecd38255297049c3.msu"
@@ -1459,8 +2134,8 @@ function func_sapi <# Speech api #>
     $sourcefile = @( 'sapi.dll' )
 
     if (![System.IO.File]::Exists(  [IO.Path]::Combine($cachedir,  $(verb),  "$(verb).7z") ) ) {
-        check_msu_sanity2 $url $range;
-        foreach ($i in $sourcefile) { & $expand_exe $([System.IO.Directory]::GetFiles($([IO.Path]::Combine("$env:Temp",  $(verb),  $cab))) )-f:$i $([IO.Path]::Combine("$env:Temp",  $(verb) ) ) }
+        check_msdelta
+        Expand-WmfCab  $url -OutDirectory $([IO.Path]::Combine("$env:Temp",  $(verb) ) ) -FileName  $sourcefile -MaxBytes 47MB
         7z a -t7z -m0=lzma -mx=9 -mfb=64 -md=32m -ms=on "$cachedir\$(verb)\$(verb).7z" "$env:Temp\$(verb)\amd64*" "$env:Temp\$(verb)\wow*" "$env:Temp\$(verb)\x86*" quit?('7z')
         [System.IO.Directory]::Delete($([IO.Path]::Combine("$env:Temp",  $(verb))), $true)
     }
@@ -1493,11 +2168,33 @@ function func_sapi <# Speech api #>
         & "$env:systemroot\\syswow64\\regsvr32" /s "$env:systemroot\\syswow64\\Speech\\Common\\$i"
         & "$env:systemroot\\system32\\regsvr32" /s "$env:systemroot\\system32\\Speech\\Common\\$i" }
 
-    pwsh -c {
-        $voice = new-object -com SAPI.SpVoice
-        $voice.Speak("This is mostly a bunch of crap. Please improve me", 2)
-    }
+    pwsh -c '$voice = new-object -com SAPI.SpVoice; $voice.Speak("This is mostly a bunch of crap. Please improve me", 2)'
 } <# end sapi #>
+
+function func_ucrtbase <# ucrtbase #>
+{  
+    $url = "https://catalog.s.download.windowsupdate.com/c/msdownload/update/software/updt/2018/08/windows10.0-kb4343893-x64_bdae9c9c28d4102a673a24d37c371ed73d053338.msu"
+    $range = '49000000'
+    $sourcefile = @( 'ucrtbase.dll' )
+
+    if (![System.IO.File]::Exists(  [IO.Path]::Combine($cachedir,  $(verb),  "$(verb).7z") ) ) {
+        check_msdelta
+        Expand-WmfCab  $url -OutDirectory $([IO.Path]::Combine("$env:Temp",  $(verb) ) ) -FileName  $sourcefile -MaxBytes 275MB
+        7z a -t7z -m0=lzma -mx=9 -mfb=64 -md=32m -ms=on "$cachedir\$(verb)\$(verb).7z" "$env:Temp\$(verb)\amd64*" "$env:Temp\$(verb)\wow*" "$env:Temp\$(verb)\x86*" quit?('7z')
+        [System.IO.Directory]::Delete($([IO.Path]::Combine("$env:Temp",  $(verb))), $true)
+    }
+
+    Remove-Item "$env:systemroot\system32\ucrtbase___*.dll" -erroraction SilentlyContinue
+    Rename-Item  "$env:systemroot\system32\ucrtbase.dll" "$env:systemroot\system32\ucrtbase___$([guid]::NewGuid().ToString('N')).dll" -Force -Verbose
+    Remove-Item "$env:systemroot\syswow64\ucrtbase___*.dll" -erroraction SilentlyContinue
+    Rename-Item  "$env:systemroot\syswow64\ucrtbase.dll" "$env:systemroot\syswow64\ucrtbase___$([guid]::NewGuid().ToString('N')).dll" -Force -Verbose
+    
+    7z e "$cachedir\$(verb)\$(verb).7z" "-o$env:systemroot\system32" "amd*\*" -y 
+    7z e "$cachedir\$(verb)\$(verb).7z" "-o$env:systemroot\syswow64" "wow*\*"  -y
+      
+    foreach($i in 'ucrtbase') { dlloverride 'native,builtin' $i }
+
+} <# end ucrtbase #>
 
 function deprecated_func_winmetadata <# winmetadata #>
 {   
@@ -1633,7 +2330,6 @@ _EOF_
     
        # conemu64 && wineboot.exe -k
 
-
 <#
 01b8:err:environ:init_peb starting L"C:\\windows\\syswow64\\regsvr32.exe" in experimental wow64 mode
 regsvr32: Successfully registered DLL 'C:\Program Files (x86)\Internet Explorer\ieproxy.dll'
@@ -1672,7 +2368,305 @@ regsvr32: Successfully registered DLL 'C:\windows\system32\actxprxy.dll'
 #>
 }
 
+
+
 function func_ps51 <# powershell 5.1; do 'ps51 -h' for help #>
+{
+<#
+    $url = "https://download.microsoft.com/download/6/f/5/6f5ff66c-6775-42b0-86c4-47d41f2da187/W2K12-KB3191565-x64.msu" 
+    $cab = "Windows6.1-KB3191566-x64.cab"
+
+$sourcefile = @(
+'wow64_microsoft.powershell.packagemanagement_31bf3856ad364e35_6.2.9616.16384_none_fc190e5d2e166094.manifest',
+'amd64_microsoft.powershell.packagemanagement_31bf3856ad364e35_6.2.9616.16384_none_f1c4640af9b59e99.manifest',
+'msil_microsoft.powershell.consolehost_31bf3856ad364e35_6.2.9616.16384_none_bc40a63a974c1f2b.manifest',
+'amd64_microsoft.managemen..frastructure.native_31bf3856ad364e35_6.2.9616.16384_none_c0c1338e9582a265.manifest',
+'x86_microsoft.managemen..frastructure.native_31bf3856ad364e35_6.2.9616.16384_none_086e6a65a9fecb6b.manifest',
+'amd64_microsoft.powershell.archive_31bf3856ad364e35_6.2.9616.16384_none_352b87a75183f17e.manifest',
+'msil_microsoft.powershell.security_31bf3856ad364e35_6.2.9616.16384_none_9acd4c6520a4e8f4.manifest',
+'amd64_microsoft.packagemanagement.common_31bf3856ad364e35_6.2.9616.16384_none_2be66c6dc4249839.manifest',
+'wow64_microsoft.packagemanagement.common_31bf3856ad364e35_6.2.9616.16384_none_363b16bff8855a34.manifest',
+'amd64_microsoft.packagemanagement_31bf3856ad364e35_6.2.9616.16384_none_2fbf4fccde584f16.manifest',
+'wow64_microsoft.packagemanagement_31bf3856ad364e35_6.2.9616.16384_none_3a13fa1f12b91111.manifest',
+'msil_system.management.automation_31bf3856ad364e35_6.2.9616.16384_none_bb3228700760f55e.manifest',
+'msil_microsoft.powershel..ommands.diagnostics_31bf3856ad364e35_6.2.9616.16384_none_72cb8c534a76cd7a.manifest',
+'msil_microsoft.wsman.management_31bf3856ad364e35_6.2.9616.16384_none_96a20c67c604aa50.manifest',
+'msil_microsoft.powershell.commands.management_31bf3856ad364e35_6.2.9616.16384_none_f7abf17c58664585.manifest',
+'msil_microsoft.powershell.commands.utility_31bf3856ad364e35_6.2.9616.16384_none_0f6c5024675dc87a.manifest',
+'msil_microsoft.management.infrastructure_31bf3856ad364e35_6.2.9616.16384_none_b91bd391b50f4d53.manifest',
+'msil_microsoft.wsman.runtime_31bf3856ad364e35_6.2.9616.16384_none_d7a6d2b505f76d5d.manifest',
+'msil_microsoft.powershell.graphicalhost_31bf3856ad364e35_6.2.9616.16384_none_00a16713887b3b62.manifest',
+'amd64_microsoft.powershell.psget_31bf3856ad364e35_6.2.9616.16384_none_075b4b2c82544197.manifest',
+'wow64_microsoft.powershell.psget_31bf3856ad364e35_6.2.9616.16384_none_11aff57eb6b50392.manifest',
+'msil_policy.1.0.system.management.automation_31bf3856ad364e35_6.2.9616.16384_none_afb1ce1899a9bd87.manifest',
+'wow64_microsoft.windows.powershell.v3.common_31bf3856ad364e35_6.2.9616.16384_none_bf080a9ef5beec78.manifest',
+'amd64_microsoft.windows.powershell.v3.common_31bf3856ad364e35_6.2.9616.16384_none_b4b3604cc15e2a7d.manifest',
+'wow64_microsoft.packagema..provider.powershell_31bf3856ad364e35_6.2.9616.16384_none_328f99ff5c126e9e.manifest',
+'amd64_microsoft.packagema..provider.powershell_31bf3856ad364e35_6.2.9616.16384_none_283aefad27b1aca3.manifest',
+'wow64_microsoft.packagema..ement.coreproviders_31bf3856ad364e35_6.2.9616.16384_none_2ddcf5d43a20a0ca.manifest',
+'amd64_microsoft.packagema..ement.coreproviders_31bf3856ad364e35_6.2.9616.16384_none_23884b8205bfdecf.manifest',
+'amd64_microsoft.packagema..t.archiverproviders_31bf3856ad364e35_6.2.9616.16384_none_e70e841f76c7c144.manifest',
+'wow64_microsoft.packagema..t.archiverproviders_31bf3856ad364e35_6.2.9616.16384_none_f1632e71ab28833f.manifest',
+'amd64_microsoft.packagemanagement.msiprovider_31bf3856ad364e35_6.2.9616.16384_none_ebc2e5aa06b139bc.manifest',
+'wow64_microsoft.packagemanagement.msiprovider_31bf3856ad364e35_6.2.9616.16384_none_f6178ffc3b11fbb7.manifest'
+)
+
+#>
+
+    $url = "/Win7AndW2K8R2-KB3191566-x64.msu" <# download is zip file, so no download url of the msu #>
+    $cab = "Windows6.1-KB3191566-x64.cab"
+
+    $sourcefile = @('wow64_microsoft.powershell.packagemanagement_31bf3856ad364e35_7.3.7601.16384_none_be98c8f8cfb32e06.manifest',
+    'amd64_microsoft.powershell.packagemanagement_31bf3856ad364e35_7.3.7601.16384_none_b4441ea69b526c0b.manifest',
+    'msil_microsoft.powershell.consolehost_31bf3856ad364e35_7.3.7601.16384_none_8634e813855724c9.manifest',
+    'amd64_microsoft.managemen..frastructure.native_31bf3856ad364e35_7.3.7601.16384_none_8ab57567838da803.manifest',
+    'x86_microsoft.managemen..frastructure.native_31bf3856ad364e35_7.3.7601.16384_none_d262ac3e9809d109.manifest',
+    'amd64_microsoft.powershell.archive_31bf3856ad364e35_7.3.7601.16384_none_f7ab4242f320bef0.manifest',
+    'msil_microsoft.powershell.security_31bf3856ad364e35_7.3.7601.16384_none_64c18e3e0eafee92.manifest',
+    'amd64_microsoft.packagemanagement.common_31bf3856ad364e35_7.3.7601.16384_none_ee66270965c165ab.manifest',
+    'wow64_microsoft.packagemanagement.common_31bf3856ad364e35_7.3.7601.16384_none_f8bad15b9a2227a6.manifest',
+    'amd64_microsoft.packagemanagement_31bf3856ad364e35_7.3.7601.16384_none_f23f0a687ff51c88.manifest',
+                    'wow64_microsoft.packagemanagement_31bf3856ad364e35_7.3.7601.16384_none_fc93b4bab455de83.manifest',
+                    'msil_system.management.automation_31bf3856ad364e35_7.3.7601.16384_none_85266a48f56bfafc.manifest',
+                    'msil_microsoft.powershel..ommands.diagnostics_31bf3856ad364e35_7.3.7601.16384_none_3cbfce2c3881d318.manifest',
+                    'msil_microsoft.wsman.management_31bf3856ad364e35_7.3.7601.16384_none_60964e40b40fafee.manifest',
+                    'msil_microsoft.powershell.commands.management_31bf3856ad364e35_7.3.7601.16384_none_c1a0335546714b23.manifest',
+                    'msil_microsoft.powershell.commands.utility_31bf3856ad364e35_7.3.7601.16384_none_d96091fd5568ce18.manifest',
+                    'msil_microsoft.management.infrastructure_31bf3856ad364e35_7.3.7601.16384_none_8310156aa31a52f1.manifest',
+                    'msil_microsoft.wsman.runtime_31bf3856ad364e35_7.3.7601.16384_none_a19b148df40272fb.manifest',
+                    'msil_microsoft.powershell.graphicalhost_31bf3856ad364e35_7.3.7601.16384_none_c32121af2a1808d4.manifest',
+                    'amd64_microsoft.powershell.psget_31bf3856ad364e35_7.3.7601.16384_none_c9db05c823f10f09.manifest',
+                    'wow64_microsoft.powershell.psget_31bf3856ad364e35_7.3.7601.16384_none_d42fb01a5851d104.manifest',
+                    'msil_policy.1.0.system.management.automation_31bf3856ad364e35_7.3.7601.16384_none_79a60ff187b4c325.manifest',
+                    'wow64_microsoft.windows.powershell.v3.common_31bf3856ad364e35_7.3.7601.16384_none_8187c53a975bb9ea.manifest',
+                    'amd64_microsoft.windows.powershell.v3.common_31bf3856ad364e35_7.3.7601.16384_none_77331ae862faf7ef.manifest',
+                    'wow64_microsoft.packagema..provider.powershell_31bf3856ad364e35_7.3.7601.16384_none_f50f549afdaf3c10.manifest',
+                    'amd64_microsoft.packagema..provider.powershell_31bf3856ad364e35_7.3.7601.16384_none_eabaaa48c94e7a15.manifest',
+                    'wow64_microsoft.packagema..ement.coreproviders_31bf3856ad364e35_7.3.7601.16384_none_f05cb06fdbbd6e3c.manifest',
+'amd64_microsoft.packagema..ement.coreproviders_31bf3856ad364e35_7.3.7601.16384_none_e608061da75cac41.manifest',
+
+'amd64_microsoft.packagema..t.archiverproviders_31bf3856ad364e35_7.3.7601.16384_none_a98e3ebb18648eb6.manifest',
+
+'wow64_microsoft.packagema..t.archiverproviders_31bf3856ad364e35_7.3.7601.16384_none_b3e2e90d4cc550b1.manifest',
+
+
+'amd64_microsoft.packagemanagement.msiprovider_31bf3856ad364e35_7.3.7601.16384_none_ae42a045a84e072e.manifest',
+'wow64_microsoft.packagemanagement.msiprovider_31bf3856ad364e35_7.3.7601.16384_none_b8974a97dcaec929.manifest'
+    )
+ 
+    check_msdelta
+    
+     #Temporary workaround: In staging running ps51.exe frequently hangs in recent versions (e.g. 8.15)
+    if(0) { 
+        func_wine_shell32
+        if(!(Test-Path 'HKCU:\\Software\\Wine\\AppDefaults\\ps51.exe')) {New-Item  -Path 'HKCU:\\Software\\Wine\\AppDefaults\\ps51.exe'}
+        if(!(Test-Path 'HKCU:\\Software\\Wine\\AppDefaults\\ps51.exe\\DllOverrides')) {New-Item  -Path 'HKCU:\\Software\\Wine\\AppDefaults\\ps51.exe\\DllOverrides'}
+        New-ItemProperty -Path 'HKCU:\\Software\\Wine\\AppDefaults\\ps51.exe\\DllOverrides' -Name 'shell32' -Value 'native' -PropertyType 'String' -force
+    }
+    else {
+        if(!(Test-Path 'HKCU:\\Software\\Wine\\AppDefaults\\ps51.exe')) {New-Item  -Path 'HKCU:\\Software\\Wine\\AppDefaults\\ps51.exe'}
+        if(!(Test-Path 'HKCU:\\Software\\Wine\\AppDefaults\\ps51.exe\\DllOverrides')) {New-Item  -Path 'HKCU:\\Software\\Wine\\AppDefaults\\ps51.exe\\DllOverrides'}
+        New-ItemProperty -Path 'HKCU:\\Software\\Wine\\AppDefaults\\ps51.exe\\DllOverrides' -Name 'shell32' -Value 'builtin' -PropertyType 'String' -force
+    }
+    
+    if( [System.IO.File]::Exists( $([IO.Path]::Combine($cachedir,  $(verb), "$(verb).7z") )) -and !($( & 7z l $([IO.Path]::Combine($cachedir,  $(verb), "$(verb).7z") ) |findstr /C:' 171 files'))  ) {
+        Remove-Item -Force  "$cachedir\$(verb)\$(verb).7z" 
+    }
+    
+    if (![System.IO.File]::Exists(  [IO.Path]::Combine($cachedir,  $(verb), "$(verb).7z") ) ) {
+
+        if ( ![System.IO.File]::Exists( [IO.Path]::Combine($cachedir,  $(verb), "Win7AndW2K8R2-KB3191566-x64.zip" ) ) ) {
+            w_download_to2 $(verb) "https://download.microsoft.com/download/6/F/5/6F5FF66C-6775-42B0-86C4-47D41F2DA187/Win7AndW2K8R2-KB3191566-x64.zip" "Win7AndW2K8R2-KB3191566-x64.zip"
+            7z e "$env:Temp\$(verb)\Win7AndW2K8R2-KB3191566-x64.zip" "-o$env:Temp\$(verb)" "Win7AndW2K8R2-KB3191566-x64.msu" -y | Select-String 'ok'; quit?('7z')
+            Remove-Item -Force $([IO.Path]::Combine("$env:Temp",  $(verb), "Win7AndW2K8R2-KB3191566-x64.zip") ) -ErrorAction SilentlyContinue
+            7z e "$env:Temp\$(verb)\Win7AndW2K8R2-KB3191566-x64.msu" "-o$env:Temp\$(verb)" "$cab" -y | Select-String 'ok'; quit?('7z')
+            Remove-Item -Force $([IO.Path]::Combine("$env:temp",  $(verb), "Win7AndW2K8R2-KB3191566-x64.msu") ) -ErrorAction SilentlyContinue
+
+        #    foreach ($i in $sourcefile) {7z e "$env:Temp\$(verb)\$cab" "-o$env:Temp\$(verb)" $i -y} 
+            7z e "$env:Temp\$(verb)\$cab" "-o$env:Temp\$(verb)" $sourcefile.Replace(',',' ') -y 
+
+        }
+
+        #mkdir "$env:TEMP\$(verb)"
+
+        Expand-WmfCab  -Cab "$env:Temp\$(verb)\$cab"  "$env:Temp\$(verb)"  -Regex '^(?!.*resources_).*$'
+        
+        foreach ($i in (gci "$env:Temp\$(verb)\*.manifest")) {
+            $Xml = [xml](Get-Content -Path $i.FullName )
+        
+            $file_names= $Xml.assembly.file | Where-Object -Property name
+                   
+       foreach ($name in $file_names.name ) { install_from_manifest $i.FullName  $([IO.Path]::Combine($env:Temp,  $(verb), $i.BaseName, $name ) )  "$env:TEMP\$(verb)___" }
+       }
+       
+     #   & $expand_exe $([IO.Path]::Combine($cachedir,  $(verb),  $cab)) -f:"powershell.exe" $([IO.Path]::Combine($cachedir,  $(verb) ) )
+Copy-Item -Path  $([IO.Path]::Combine($env:Temp,  $(verb), "amd64_microsoft-windows-powershell-exe_31bf3856ad364e35_7.3.7601.16384_none_48be7e79e188387e", "powershell.exe" ) ) -destination  "$env:TEMP\$(verb)___\c:\windows\system32\WindowsPowershell\v1.0\ps51.exe" -verbose
+Copy-Item -Path  $([IO.Path]::Combine($env:Temp,  $(verb), "wow64_microsoft-windows-powershell-exe_31bf3856ad364e35_7.3.7601.16384_none_531328cc15e8fa79", "powershell.exe" ) ) -destination  "$env:TEMP\$(verb)___\c:\windows\syswow64\WindowsPowershell\v1.0\ps51.exe" -verbose
+
+       Push-Location ; Set-Location "$env:TEMP\$(verb)___"
+       7z a -t7z -m0=lzma -mx=9 -mfb=64 -md=32m -ms=on  "$cachedir\$(verb)\$(verb).7z" ".\c:\" ; quit?(7z)
+       Pop-Location 
+       
+       Remove-Item -recurse -force "$env:TEMP\$(verb)___"
+       Remove-Item -recurse -force "$env:TEMP\$(verb)"
+       #[System.IO.Directory]::Delete("$env:TEMP\$(verb)___", $true)
+       #[System.IO.Directory]::Delete("$env:TEMP\$(verb)", $true)
+ }       
+        7z x -spf "$cachedir\$(verb)\$(verb).7z" -aoa
+         
+            
+$regkey51 = @"
+REGEDIT4
+
+[HKEY_LOCAL_MACHINE\Software\Microsoft\PowerShell]
+[HKEY_LOCAL_MACHINE\Software\Microsoft\PowerShell\1]
+"Install"=dword:00000001
+[HKEY_LOCAL_MACHINE\Software\Microsoft\PowerShell\1\PowerShellEngine]
+"ApplicationBase"="C:\\Windows\\System32\\WindowsPowerShell\\v1.0"
+[HKEY_LOCAL_MACHINE\Software\Microsoft\PowerShell\3]
+"Install"=dword:00000001
+[HKEY_LOCAL_MACHINE\Software\Microsoft\PowerShell\3\PowerShellEngine]
+"ApplicationBase"="c:\\windows\\system32\\WindowsPowerShell\\v1.0"
+"ConsoleHostAssemblyName"="Microsoft.PowerShell.ConsoleHost, Version=3.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35, ProcessorArchitecture=msil"
+"ConsoleHostModuleName"="C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\Microsoft.PowerShell.ConsoleHost.dll"
+"PowerShellVersion"="5.1.19041.1"
+"PSCompatibleVersion"="1.0, 2.0, 3.0, 4.0, 5.0, 5.1"
+"PSPluginWkrModuleName"="C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\system.management.automation.dll"
+"RuntimeVersion"="v4.0.30319"
+"@
+    reg_edit $regkey51
+
+<# add a custom profile file for powershell 5.1 ; escape dollarsign with back-tick here to write it correctly to profile file! #>
+$profile51 = @"
+<# PowerShell 5.1 profile #>
+#FIXME: following causes a hang when running pwsh from ps51 console:
+#`$env:PSModulepath = 'c:\windows\system32\WindowsPowershell\v1.0\Modules' + `$env:PSModulepath
+
+`$profile = "`$env:SystemRoot\system32\WindowsPowerShell\v1.0\profile.ps1"
+`$env:PSMOdulePath="`$env:SystemRoot\system32\WindowsPowershell\v1.0\Modules;`$env:ProgramFiles(x86)\WindowsPowerShell\Modules;`$env:ProgramFiles\WindowsPowerShell\Modules"
+
+Import-Module "`$env:ProgramFiles\PowerShell\7\Modules\PSReadLine\PSReadLine.psm1"
+
+`$env:PS51 = 1
+
+Set-ItemProperty -Path 'HKLM:\SOFTWARE\Wow6432Node\Microsoft\.NetFramework\v4.0.30319' -Name 'SchUseStrongCrypto' -Value '1' -Type DWord
+Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\.NetFramework\v4.0.30319' -Name 'SchUseStrongCrypto' -Value '1' -Type DWord
+
+function Get-CIMInstance ( [parameter(position=0)] [string]`$classname, [string[]]`$property="*")
+{
+     Get-WMIObject `$classname -property `$property
+}
+
+del alias:gwmi -Force
+Set-Alias -Name gcim -Value Get-CIMInstance
+
+<# To support auto-tabcompletion only a comma seperated is supported from now on when calling winetricks with multiple arguments, e.g. 'winetricks gdiplus,riched20' #>
+
+   `$found=0;`$v=@()
+   `$lines= [IO.File]::ReadLines("`$env:ProgramData\\Chocolatey-for-wine\\winetricks.ps1")
+   foreach(`$line in `$lines) {if(`$line -match 'marker line!!!') {`$found+=1} else{ if((`$found -eq 1) -and !(`$line.StartsWith('#'))) {`$v+= `$line }; if(`$found -eq 2) {break;}}} 
+   
+   #https://stackoverflow.com/questions/50368246/splitting-a-string-on-spaces-but-ignore-section-between-double-quotes
+   `$Qenu=([regex]::Split( `$v, ',(?=(?:[^"]|"[^"]*")*`$)' )).Trim(' ').Trim('"') 
+               
+#https://stackoverflow.com/questions/67356762/couldnt-use-predefined-array-inside-validateset-powershell`$verblist =0
+for ( `$j = 0; `$j -lt `$Qenu.count; `$j+=3) { [string[]]`$verblist += `$Qenu[`$j+1] }
+
+function winetricks {
+  [CmdletBinding()]
+  param(
+    #[Parameter(Mandatory)]
+    # Tab-complete based on array `$verblist
+    [ArgumentCompleter({
+      param(`$cmd, `$param, `$wordToComplete) `$verblist -like "`$wordToComplete*"
+    })]
+    # Validate based on array `$verblist.
+    # NOTE: If validation fails, the (default) error message is unhelpful.
+    #       You can work around that in *Windows PowerShell* with `throw`, and in
+    #       PowerShell (Core) 7+, you can add an `ErrorMessage` property:
+    #         [ValidateScript({ `$_ -in `$verblist }, ErrorMessage = 'Unknown value: {0}')]
+    [ValidateScript({
+      if (`$_ -in `$verblist) { return `$true }
+      throw "'`$_' is not in the set of the supported values: `$(`$verblist -join ', ')"
+    })]
+    `$Arg
+  )
+
+  if (!([System.IO.File]::Exists("`$env:ProgramData\\Chocolatey-for-wine\\winetricks.ps1"))){
+      Add-Type -AssemblyName PresentationCore,PresentationFramework;
+      [System.Windows.MessageBox]::Show("winetricks script is missing`nplease reinstall it in c:\\ProgramData\\Chocolatey-for-wine",'Congrats','ok','exclamation')
+  }
+  .   `$([System.IO.Path]::Combine("`$env:ProgramData","Chocolatey-for-wine", "winetricks.ps1")) `$(`$arg -join ',')
+}
+  
+Set-ExecutionPolicy ByPass
+
+if (!(Get-process -Name powershell_ise -erroraction silentlycontinue)) {
+    (Get-Host).ui.RawUI.WindowTitle='This is Powershell 5.1!'
+ 
+#    Import-Module PSReadLine
+
+    function prompt  
+    {  
+        `$ESC = [char]27
+         "`$ESC[93mPS 51! `$(`$executionContext.SessionState.Path.CurrentLocation)`$(' `$' * (`$nestedPromptLevel + 1)) `$ESC[0m"  
+    }
+}
+
+
+#https://blog.ironmansoftware.com/using-powershell-7-in-the-windows-powershell-ise/
+
+if ((Get-process -Name powershell_ise -erroraction silentlycontinue)) {
+#`$psISE.CurrentPowerShellTab.AddOnsMenu.Submenus.Clear()
+`$psISE.CurrentPowerShellTab.AddOnsMenu.Submenus.Add("Switch to PowerShell 7", { 
+        function New-OutOfProcRunspace {
+            param(`$ProcessId)
+
+            `$ci = New-Object -TypeName System.Management.Automation.Runspaces.NamedPipeConnectionInfo -ArgumentList @(`$ProcessId)
+            `$tt = [System.Management.Automation.Runspaces.TypeTable]::LoadDefaultTypeFiles()
+
+            `$Runspace = [System.Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace(`$ci, `$Host, `$tt)
+
+            `$Runspace.Open()
+            `$Runspace
+        }
+
+
+
+        `$PowerShell = Start-Process PWSH -ArgumentList @("-NoExit") -PassThru -WindowStyle Hidden 
+        `$Runspace = New-OutOfProcRunspace -ProcessId `$PowerShell.Id 
+        `$Host.PushRunspace(`$Runspace) 
+        
+
+        
+}, "ALT+F5") | Out-Null 
+
+`$psISE.CurrentPowerShellTab.AddOnsMenu.Submenus.Add("Switch to Windows PowerShell", { 
+       `$Host.PopRunspace()
+       
+        `$searcher = [wmisearcher]"Select * From Win32_Process where ParentProcessID=`$PID"
+`       `$searcher.scope.path = "\\.\root\cimv2"
+
+         `$child = `$searcher.get()
+
+   # `$Child =  Get-WmiObject -Class win32_process | where {`$_.ParentProcessId -eq `$Pid}
+   # $child
+    `$Child | ForEach-Object { Stop-Process -Id `$_.ProcessId } 
+ }, "ALT+F6") | Out-Null
+
+
+}
+
+"@
+    $profile51 | Out-File $env:SystemRoot\\system32\\WindowsPowerShell\v1.0\\profile.ps1
+    $profile51 | Out-File $env:SystemRoot\\syswow64\\WindowsPowerShell\v1.0\\profile.ps1
+  
+
+
+} <# end ps51 #>
+
+
+function func_ps51_deprecated <# powershell 5.1; do 'ps51 -h' for help #>
 {
     $url = "/Win7AndW2K8R2-KB3191566-x64.msu" <# download is zip file, so no download url of the msu #>
     $cab = "Windows6.1-KB3191566-x64.cab"
@@ -1681,7 +2675,7 @@ function func_ps51 <# powershell 5.1; do 'ps51 -h' for help #>
     'amd64_microsoft.powershell.packagemanagement_31bf3856ad364e35_7.3.7601.16384_none_b4441ea69b526c0b.manifest',
     'msil_microsoft.powershell.consolehost_31bf3856ad364e35_7.3.7601.16384_none_8634e813855724c9.manifest',
     'amd64_microsoft.managemen..frastructure.native_31bf3856ad364e35_7.3.7601.16384_none_8ab57567838da803.manifest',
-    'x86_microsoft.managemen..frastructure.native_31bf3856ad364e35_7.3.7601.16384_none_d262ac3e9809d109.manifest'
+    'x86_microsoft.managemen..frastructure.native_31bf3856ad364e35_7.3.7601.16384_none_d262ac3e9809d109.manifest',
     'amd64_microsoft.powershell.archive_31bf3856ad364e35_7.3.7601.16384_none_f7ab4242f320bef0.manifest',
     'msil_microsoft.powershell.security_31bf3856ad364e35_7.3.7601.16384_none_64c18e3e0eafee92.manifest',
     'amd64_microsoft.packagemanagement.common_31bf3856ad364e35_7.3.7601.16384_none_ee66270965c165ab.manifest',
@@ -1936,7 +2930,54 @@ if ((Get-process -Name powershell_ise -erroraction silentlycontinue)) {
 
 } <# end ps51 #>
 
+
 function func_ps51_ise <# Powershell 5.1 Integrated Scripting Environment #>
+{
+    $sourcefile = @('msil_microsoft.powershell.isecommon_31bf3856ad364e35_7.3.7601.16384_none_a33e3db6b35267f1.manifest',
+    'msil_microsoft.powershell.gpowershell_31bf3856ad364e35_7.3.7601.16384_none_4ae744e0977d3ba7.manifest',
+    'msil_microsoft.powershell.editor_31bf3856ad364e35_7.3.7601.16384_none_63323f1238aa80de.manifest',
+    'amd64_microsoft-windows-gpowershell-exe_31bf3856ad364e35_7.3.7601.16384_none_18399f68810ab2ef.manifest'
+    )
+ 
+    check_msdelta
+    
+    func_ps51
+    
+    if (![System.IO.File]::Exists(  [IO.Path]::Combine($cachedir,  $(verb), "$(verb).7z") ) ) {
+
+       w_download_to2 $(verb) "https://download.microsoft.com/download/6/F/5/6F5FF66C-6775-42B0-86C4-47D41F2DA187/Win7AndW2K8R2-KB3191566-x64.zip" "Win7AndW2K8R2-KB3191566-x64.zip"
+       7z e "$env:Temp\$(verb)\Win7AndW2K8R2-KB3191566-x64.zip" "-o$env:Temp\$(verb)" "Win7AndW2K8R2-KB3191566-x64.msu" -y | Select-String 'ok'; quit?('7z')
+       Remove-Item -Force $([IO.Path]::Combine("$env:Temp",  $(verb), "Win7AndW2K8R2-KB3191566-x64.zip") ) -ErrorAction SilentlyContinue
+       7z e "$env:Temp\$(verb)\Win7AndW2K8R2-KB3191566-x64.msu" "-o$env:Temp\$(verb)" "Windows6.1-KB3191566-x64.cab" -y | Select-String 'ok'; quit?('7z')
+       Remove-Item -Force $([IO.Path]::Combine("$env:temp",  $(verb), "Win7AndW2K8R2-KB3191566-x64.msu") ) -ErrorAction SilentlyContinue
+
+       7z e "$env:Temp\$(verb)\$cab" "-o$env:Temp\$(verb)" $sourcefile.Replace(',',' ') -y 
+
+       Expand-WmfCab  -Cab "$env:Temp\$(verb)\Windows6.1-KB3191566-x64.cab"  "$env:Temp\$(verb)"  -Regex '^(?!.*resources_).*$'
+        
+       foreach ($i in (gci "$env:Temp\$(verb)\*.manifest")) {
+           $Xml = [xml](Get-Content -Path $i.FullName )
+           $file_names= $Xml.assembly.file | Where-Object -Property name
+           foreach ($name in $file_names.name ) { install_from_manifest $i.FullName  $([IO.Path]::Combine($env:Temp,  $(verb), $i.BaseName, $name ) )  "$env:TEMP\$(verb)___" }
+       }
+
+       Push-Location ; Set-Location "$env:TEMP\$(verb)___"
+       7z a -t7z -m0=lzma -mx=9 -mfb=64 -md=32m -ms=on  "$cachedir\$(verb)\$(verb).7z" ".\c:\" ; quit?(7z)
+       Pop-Location 
+       
+       Remove-Item -recurse -force "$env:TEMP\$(verb)___"
+       Remove-Item -recurse -force "$env:TEMP\$(verb)"
+    }       
+    7z x -spf "$cachedir\$(verb)\$(verb).7z" -aoa
+         
+    #func_win7_fonts
+    
+    ps51 powershell_ise.exe  
+
+} <# end ps51_ise #>
+
+
+function func__deprecated_ps51_ise <# Powershell 5.1 Integrated Scripting Environment #>
 {   
     $url = "/Win7AndW2K8R2-KB3191566-x64.msu" <# download is zip file, so no download url of the msu #>
     $cab = "Windows6.1-KB3191566-x64.cab"
@@ -1995,7 +3036,7 @@ function func_ps51_ise <# Powershell 5.1 Integrated Scripting Environment #>
     foreach($i in 'amd64', 'x86', 'wow64', 'msil') { Remove-Item -Force -Recurse "$cachedir\$(verb)\$($i + '*')" }
 
     7z x -spf "$cachedir\$(verb)\$(verb).7z" -aoa
-    
+
 #$regkey_ise = @"
 #REGEDIT4
 #[HKEY_CURRENT_USER\Software\Wine\Fonts\Replacements]
@@ -2015,14 +3056,12 @@ function func_msvbvm60 <# msvbvm60 #>
     $sourcefile = @('msvbvm60.dll')
 
     if (![System.IO.File]::Exists(  [IO.Path]::Combine($cachedir,  $(verb),  "$(verb).7z") ) ) {
-        check_msu_sanity $url $cab;
-        foreach ($i in $sourcefile) { & $expand_exe $([IO.Path]::Combine($cachedir,  $(verb),  $cab)) -f:$i $([IO.Path]::Combine($cachedir,  $(verb) ) ) }
-        7z a -t7z -m0=lzma -mx=9 -mfb=64 -md=32m -ms=on "$cachedir\$(verb)\$(verb).7z" "$cachedir\$(verb)\x86*" ; quit?('7z')
+        check_msdelta
+        Expand-WmfCab  $url -OutDirectory $([IO.Path]::Combine("$env:Temp",  $(verb) ) ) -FileName  $sourcefile -MaxBytes 301MB
+        7z a -t7z -m0=lzma -mx=9 -mfb=64 -md=32m -ms=on "$cachedir\$(verb)\$(verb).7z" "$env:Temp\$(verb)\x86*" ; quit?('7z')
 
-        foreach($i in 'amd64', 'x86', 'wow64') { Remove-Item -Force -Recurse "$cachedir\$(verb)\$i*" }
+        Remove-Item -Force -Recurse "$env:Temp\$(verb)" 
     }
-
-    Remove-Item -Force "$cachedir\$(verb)\$cab" -ErrorAction SilentlyContinue
 
     7z e "$cachedir\$(verb)\$(verb).7z" "x86*\*" -o"$env:systemroot\\syswow64" -aoa
 } <# end msvbvm60 #>
@@ -2349,43 +3388,86 @@ function func_d3dx
 
 function func_vcrun2022
 {
-    func_expand
-    
-    if ( ![System.IO.File]::Exists( [IO.Path]::Combine("$cachedir",  "$(verb)",  "64", "VC_redist.x64.exe" ) ) -or 
-         ![System.IO.File]::Exists( [IO.Path]::Combine("$cachedir",  "$(verb)",  "32", "VC__redist.x86.exe") ) ) {
 
-        w_download_to "$(verb)\\64" "https://aka.ms/vs/17/release/vc_redist.x64.exe" "VC_redist.x64.exe"
-        w_download_to "$(verb)\\32" "https://aka.ms/vs/17/release/vc_redist.x86.exe" "VC__redist.x86.exe" 
+   if (![System.IO.File]::Exists(  [IO.Path]::Combine($cachedir,  $(verb),  "$(verb).7z" ) ) ){
+
+Add-Type -AssemblyName System.Net.Http
+Add-Type -Path "$env:SystemRoot\System32\WindowsPowerShell\v1.0\SharpSevenZip.dll"
+[SharpSevenZip.SharpSevenZipBase]::SetLibraryPath("$env:ProgramFiles\7-zip\7z.dll")
+
+# The cabinet appended to the installer (replaces 7z -t# ... 4.cab)
+function Get-AttachedCab([byte[]]$bytes) {
+    $text = [Text.Encoding]::GetEncoding(28591).GetString($bytes)   # 1 byte = 1 char
+    $best = 0; $bestSize = 0; $pos = 0
+    while (($pos = $text.IndexOf('MSCF', $pos, [StringComparison]::Ordinal)) -ge 0) {
+        if ($pos + 36 -le $bytes.Length -and $bytes[$pos+24] -eq 3 -and $bytes[$pos+25] -eq 1) {
+            $size = [BitConverter]::ToUInt32($bytes, $pos + 8)
+            if ($size -gt $bestSize -and $pos + $size -le $bytes.Length) { $best = $pos; $bestSize = $size }
+        }
+        $pos += 4
     }
-     
-    7z -t# x $cachedir\\$(verb)\\64\\VC_redist.x64.exe "-o$env:TEMP\\$(verb)\\64" 4.cab -y | Select-String 'ok'; quit?('7z')
-    7z e $env:TEMP\\$(verb)\\64\\4.cab "-o$env:TEMP\\$(verb)\\64" a2 a12 a13 -y | Select-String 'ok' ;quit?('7z')
+    if (!$bestSize) { throw 'No cabinet found in installer' }
+    [IO.MemoryStream]::new($bytes, $best, [int]$bestSize, $false)
+}
 
-    & $expand_exe "$env:TEMP\$(verb)\64\a2" -f:"Windows8.1-KB2999226-x64.cab" "$env:TEMP\\$(verb)\\64" 
-    & $expand_exe  "$env:TEMP\$(verb)\64\Windows8.1-KB2999226-x64.cab" -f:"ucrtbase.dll" "$env:TEMP\\$(verb)\\64"
+function Open-Cab($stream) {
+    [SharpSevenZip.SharpSevenZipExtractor]::new($stream, $true, [SharpSevenZip.InArchiveFormat]::Cab)
+}
 
-    Remove-Item   "$env:systemroot\\SysWOW64\\ucrtbase_weg.dll" -Force -Verbose -erroraction SilentlyContinue
-    Remove-Item   "$env:systemroot\\System32\\ucrtbase_weg.dll" -Force -Verbose -erroraction SilentlyContinue
+function Expand-Entry($extractor, [string]$name) {
+    $entry = $extractor.ArchiveFileData | Where-Object FileName -eq $name
+    if (!$entry) { throw "$name not found in cabinet" }
+    $ms = [IO.MemoryStream]::new()
+    $extractor.ExtractFile($entry.Index, $ms)
+    $ms.Position = 0
+    $ms
+}
 
-    Rename-Item  "$env:systemroot\\SysWOW64\\ucrtbase.dll" "$env:systemroot\\SysWOW64\\ucrtbase_weg.dll" -Force -Verbose
-    Rename-Item  "$env:systemroot\\System32\\ucrtbase.dll" "$env:systemroot\\System32\\ucrtbase_weg.dll" -Force -Verbose
+$mfc = 'mfc140.dll', 'mfc140u.dll', 'mfcm140.dll', 'mfcm140u.dll'
+$jobs = @(
+    @{ Dir = '64'; Arch = 'x64'; Suffix = '_amd64'; All = 'a12'; Mfc = 'a13' }
+    @{ Dir = '32'; Arch = 'x86'; Suffix = '_x86';   All = 'a10'; Mfc = 'a11' }
+)
 
-    Copy-Item -Path "$env:TEMP\$(verb)\64\amd*\ucrtbase.dll" -Destination "$env:SystemRoot\\system32" -Force -Verbose
-    Copy-Item -Path "$env:TEMP\$(verb)\64\x86*\ucrtbase.dll" -Destination "$env:windir\\SysWOW64" -Force -Verbose
- 
-    7z x $env:TEMP\\$(verb)\\64\\a12  "-o$env:TEMP\\$(verb)\\64"
-    7z x $env:TEMP\\$(verb)\\64\\a13    mfc140.dll_amd64 mfc140u.dll_amd64 mfcm140.dll_amd64 mfcm140u.dll_amd64 "-o$env:TEMP\\$(verb)\\64"
-    foreach ($i in (get-item "$env:TEMP\\$(verb)\\64\\*.dll_amd64").name) {Move-Item $env:TEMP\\$(verb)\\64\\$i $env:systemroot\\system32\\$($i -replace '_amd64','' ) -force -verbose}  
+$client = [Net.Http.HttpClient]::new()
+foreach ($job in $jobs) {
+    $url = "https://aka.ms/vs/17/release/vc_redist.$($job.Arch).exe"
+    $bytes = $client.GetByteArrayAsync($url).GetAwaiter().GetResult()
 
-    7z -t# x $cachedir\\$(verb)\\32\\VC__redist.x86.exe "-o$env:TEMP\\$(verb)\\32" 4.cab -y | Select-String 'ok'; quit?('7z')
-    7z e $env:TEMP\\$(verb)\\32\\4.cab "-o$env:TEMP\\$(verb)\\32" a10 a11 -y | Select-String 'ok' ;quit?('7z')
+    $outer = Open-Cab (Get-AttachedCab $bytes)
+    $outDir = [IO.Path]::Combine($env:TEMP, $(verb) ,$job.Dir)
+    $null = [IO.Directory]::CreateDirectory($outDir)
 
-    7z x $env:TEMP\\$(verb)\\32\\a10   "-o$env:TEMP\\$(verb)\\32"
-    7z x $env:TEMP\\$(verb)\\32\\a11  mfc140.dll_x86 mfc140u.dll_x86  mfcm140.dll_x86 mfcm140u.dll_x86  "-o$env:TEMP\\$(verb)\\32"
-    foreach ($i in (get-item "$env:TEMP\\$(verb)\\32\\*.dll_x86").name) {Move-Item $env:TEMP\\$(verb)\\32\\$i $env:systemroot\\syswow64\\$($i -replace '_x86','') -force -verbose}  
-    
-    Remove-Item -Force -Recurse "$env:TEMP\$(verb)"
-        
+    foreach ($cabName in $job.All, $job.Mfc) {
+        $innerStream = Expand-Entry $outer $cabName
+        $inner = Open-Cab $innerStream
+
+        $wanted = @($inner.ArchiveFileData | Where-Object {
+            $_.FileName -like "*.dll$($job.Suffix)" -and
+            ($cabName -eq $job.All -or ($_.FileName -replace "$($job.Suffix)$") -in $mfc)
+        })
+        if (!$wanted) { throw "No matching DLLs in $cabName" }
+
+        foreach ($entry in $wanted) {
+            $file = [IO.File]::Create([IO.Path]::Combine($outDir, ($entry.FileName -replace "$($job.Suffix)$")))
+            try     { $inner.ExtractFile($entry.Index, $file) }
+            finally { $file.Dispose() }
+        }
+        $inner.Dispose(); $innerStream.Dispose()
+    }
+    $outer.Dispose()
+}
+$client.Dispose()
+
+        7z a -t7z -m0=lzma -mx=9 -mfb=64 -md=32m -ms=on "$cachedir\$(verb)\$(verb).7z" "$env:Temp\$(verb)\64" "$env:Temp\$(verb)\32" ;quit?(7z)
+        Remove-Item -Force "$env:Temp\$(verb)" -recurse
+
+ }
+    Remove-Item "$env:systemroot\system32\vcruntime140___*.dll"
+    Rename-Item  "$env:systemroot\system32\vcruntime140.dll" "$env:systemroot\system32\vcruntime140___$([guid]::NewGuid().ToString('N')).dll" -Force -Verbose
+    7z e "$cachedir\$(verb)\$(verb).7z" "-o$env:systemroot\system32" "64\*" -y 
+    7z e "$cachedir\$(verb)\$(verb).7z" "-o$env:systemroot\syswow64" "32\*"  -y
+      
     foreach($i in 'concrt140', 'msvcp140', 'msvcp140_1', 'msvcp140_2', 'vcruntime140', 'vcruntime140_1', 'ucrtbase') { dlloverride 'native,builtin' $i }
 } <# end vcrun2022 #>
 
@@ -2992,20 +4074,18 @@ REGEDIT4
 function func_vista_fonts
 {
     $url = "https://catalog.s.download.windowsupdate.com/msdownload/update/software/updt/2010/04/windows6.0-kb980248-x86_c3accb4e416d6ef6d6fcbe27da9fc7da1fc22eb6.msu"
-    $cab = "Windows6.0-KB980248-x86.cab"
     $sourcefile = @('arial.ttf','arialbd.ttf','arialbi.ttf','ariali.ttf','ariblk.ttf','calibrib.ttf','calibrii.ttf','calibri.ttf','calibriz.ttf','cambriab.ttf',`
     'cambriai.ttf','cambriaz.ttf','comicbd.ttf','comic.ttf','consolab.ttf','consolai.ttf','consola.ttf','consolaz.ttf','courbd.ttf','courbi.ttf',`
     'couri.ttf','cour.ttf','georgiab.ttf','georgiai.ttf','georgia.ttf','georgiaz.ttf','impact.ttf','l_10646.ttf','symbol.ttf','timesbd.ttf','timesbi.ttf',`
     'timesi.ttf','times.ttf','trebucbd.ttf','trebucbi.ttf','trebucit.ttf','trebuc.ttf','verdanab.ttf','verdanai.ttf','verdana.ttf','verdanaz.ttf','webdings.ttf','wingding.ttf')
     
-
     if (![System.IO.File]::Exists(  [IO.Path]::Combine($cachedir,  $(verb),  "$(verb).7z") ) ) {
-        check_msu_sanity $url $cab;
-        foreach ($i in $sourcefile) { &$expand_exe $([IO.Path]::Combine($cachedir,  $(verb),  $cab)) -f:$i $([IO.Path]::Combine($cachedir,  $(verb) ) ) }
-        7z a -t7z -m0=lzma -mx=9 -mfb=64 -md=32m -ms=on "$cachedir\$(verb)\$(verb).7z" "$cachedir\$(verb)\x86*_6.0.6001.22635*" ; quit?('7z') #x86_microsoft-windows-font-truetype-webdings_31bf3856ad364e35_6.0.6001.22635_none_af74feceda033349
+        check_msdelta
+        Expand-WmfCab  $url -OutDirectory $([IO.Path]::Combine("$env:Temp",  $(verb) ) ) -FileName  $sourcefile -Regex '6\.0\.6001\.22635'
+        7z a -t7z -m0=lzma -mx=9 -mfb=64 -md=32m -ms=on "$cachedir\$(verb)\$(verb).7z" "$env:Temp\$(verb)\x86*_6.0.6001.22635*" ; quit?('7z') #x86_microsoft-windows-font-truetype-webdings_31bf3856ad364e35_6.0.6001.22635_none_af74feceda033349
     }
 
-    foreach($i in "$cab", "amd64", "x86", "wow64") { Remove-Item -Force -Recurse "$cachedir\$(verb)\$i*" -Erroraction SilentlyContinue }
+    Remove-Item -Force -Recurse "$env:temp\$(verb)" -Erroraction SilentlyContinue
 
     7z e "$cachedir\$(verb)\$(verb).7z" "x86*\*" -o"$env:systemroot\\Fonts" -aoa
     
@@ -3060,16 +4140,15 @@ REGEDIT4
     reg_edit $regkey
 } <# end gdiplus #>
 
-function func_dxvk-sarek-1141
+function func_dxvk-sarek
 {
-    $dldir = "dxvk-sarek-1141"
-    w_download_to "dxvk-sarek-1141" "https://github.com/pythonlover02/dxvk-sarek/releases/download/v1.14.1/dxvk-sarek-1.14.1.tar.gz" "dxvk-sarek-1.14.1.tar.gz"
+    $version = "1.15.0"
+    w_download_to "dxvk-sarek-$version" "https://github.com/pythonlover02/dxvk-sarek/releases/download/v$version/dxvk-sarek-$version.tar.gz" "dxvk-sarek-$version.tar.gz"
 
-    7z x -y $cachedir\\$dldir\\dxvk-sarek-1.14.1.tar.gz "-o$env:TEMP";quit?('7z') 
-    7z e $env:TEMP\\dxvk-sarek-1.14.1.tar "-o$env:systemroot\\system32" dxvk-sarek-1.14.1/build/x64/ -y;
-    7z e $env:TEMP\\dxvk-sarek-1.14.1.tar "-o$env:systemroot\\syswow64" dxvk-sarek-1.14.1/build/x32/ -y;
+    7z x -y -so "$cachedir\dxvk-sarek-$version\dxvk-sarek-$version.tar.gz" | 7z e -y -si -ttar "-o$env:systemroot\system32" "dxvk-sarek-$version/build/x64/"
+    7z x -y -so "$cachedir\dxvk-sarek-$version\dxvk-sarek-$version.tar.gz" | 7z e -y -si -ttar "-o$env:systemroot\syswow64" "dxvk-sarek-$version/build/x32/"
     foreach($i in 'dxgi', 'd3d9', 'd3d8', 'd3d10core', 'ddraw', 'd3d11') { dlloverride 'native,builtin' $i }
-} <# end dxvk1141 #>
+} <# end dxvk #>
 
 function func_dxvk271
 {
@@ -4074,7 +5153,7 @@ function func_embed-exe-in-psscript
         Add-Type -AssemblyName System.Windows.Forms
         $result = [System.Windows.Forms.MessageBox]::Show("Using this verb might likely trigger a viruswarning, but this script is actually really harmless. Download the script now? " , "Info" , 4)
         if ($result -eq 'Yes') {
-            [System.Net.WebClient]::new().DownloadFile('https://raw.githubusercontent.com/PietJankbal/Chocolatey-for-wine/main/EXTRAS/powershell_collected_codesnippets_examples/embed-exe-in-psscript.ps1', "$env:ProgramData\Chocolatey-for-wine\embed-exe-in-psscript.ps1" )
+            [System.Net.WebClient]::new().DownloadFile('https://raw.githubusercontent.com/PietJankbal/Chocolatey-for-wine/refs/heads/main/EXTRAS/embed-exe-in-psscript.ps1', "$env:ProgramData\Chocolatey-for-wine\embed-exe-in-psscript.ps1" )
         . "$env:ProgramData\Chocolatey-for-wine\embed-exe-in-psscript.ps1"
         func_embed-exe-in-psscript2
         }
@@ -4732,7 +5811,6 @@ function install_from_manifest {
 
     if (-not $nodes) { Write-Warning "No matching <file> entries in $ManifestFile" }
 }
-
 
 
 
